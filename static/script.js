@@ -251,7 +251,7 @@ function getBotResponse(message) {
 
 // Initialize page
 document.addEventListener('DOMContentLoaded', function() {
-    console.log('AgriTech Hub loaded successfully!');
+    console.log('AgriAid+ loaded successfully!');
     
     // Check if we're on a page that needs data loading
     if (document.getElementById('crop-form')) {
@@ -286,6 +286,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 alert('Error getting crop recommendation. Please try again.');
             }
         });
+    }
+    // Nakshatra page handler
+    if (document.getElementById('nakshatra-results')) {
+        console.log('Nakshatra page loaded');
     }
     if (document.getElementById('weather-results')) {
         console.log('Weather page loaded');
@@ -428,3 +432,75 @@ document.addEventListener('DOMContentLoaded', function() {
         `;
     }
 });
+
+// Nakshatra API caller with validation and error handling
+async function getNakshatra() {
+    const resultsDiv = document.getElementById('nakshatra-results');
+    if (!resultsDiv) return;
+
+    const dateInput = document.getElementById('nakshatra-date');
+    const date = dateInput ? dateInput.value : '';
+
+    if (!date) {
+        resultsDiv.style.display = 'block';
+        resultsDiv.innerHTML = `
+            <div style="background: linear-gradient(145deg, rgba(26, 26, 26, 0.95) 0%, rgba(231, 76, 60, 0.15) 100%); border: 2px solid rgba(231, 76, 60, 0.4); border-radius: 16px; padding: 28px;">
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; color: #e74c3c; font-weight: 700; font-size: 1.2rem;">
+                    <span style=\"font-size: 1.5rem;\">⚠️</span> Please select a date
+                </div>
+                <div style="color: #e8f5e8;">A date in YYYY-MM-DD format is required.</div>
+            </div>
+        `;
+        return;
+    }
+
+    // Loading state
+    resultsDiv.style.display = 'block';
+    resultsDiv.innerHTML = `
+        <div style="background: linear-gradient(145deg, rgba(26, 26, 26, 0.95) 0%, rgba(45, 74, 62, 0.95) 100%); border: 2px solid rgba(74, 124, 89, 0.4); border-radius: 16px; padding: 28px; text-align: center;">
+            <div style="margin-bottom: 15px; color: #98B6FF; font-weight: 700; font-size: 1.2rem;">
+                <span style=\"font-size: 1.5rem;\">⏳</span> Calculating Nakshatra...
+            </div>
+            <div style="color: #c8e6c9;">Please wait a moment.</div>
+        </div>
+    `;
+
+    try {
+        const response = await fetch('/nakshatra', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ date })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            const message = data && data.message ? data.message : 'Unexpected error';
+            throw new Error(message);
+        }
+
+        const crops = Array.isArray(data.Recommended_Crops) ? data.Recommended_Crops.join(', ') : '';
+
+        resultsDiv.innerHTML = `
+            <div style="background: linear-gradient(145deg, rgba(26, 26, 26, 0.95) 0%, rgba(45, 74, 62, 0.95) 100%); border: 2px solid rgba(74, 124, 89, 0.4); border-radius: 16px; padding: 28px;">
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; color: #9FE29F; font-weight: 700; font-size: 1.5rem;">
+                    <span style=\"font-size: 1.8rem;\">🌙</span> Nakshatra Result
+                </div>
+                <div style="font-size: 1.6rem; color: #b6f5b6; font-weight: 700; margin-bottom: 8px;">${data.Nakshatra_Name}</div>
+                <div style="color: #c8e6c9; margin-bottom: 12px;">${data.Nakshatra_Details}</div>
+                <div style="color: #6b9c7a; margin-bottom: 6px;">Rating: <strong>${data.Rating} / 5</strong></div>
+                <div style="color: #c8e6c9;">Recommended Crops: <strong>${crops}</strong></div>
+            </div>
+        `;
+    } catch (error) {
+        console.error('Error:', error);
+        resultsDiv.innerHTML = `
+            <div style="background: linear-gradient(145deg, rgba(26, 26, 26, 0.95) 0%, rgba(231, 76, 60, 0.15) 100%); border: 2px solid rgba(231, 76, 60, 0.4); border-radius: 16px; padding: 28px;">
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; color: #e74c3c; font-weight: 700; font-size: 1.5rem;">
+                    <span style=\"font-size: 1.8rem;\">⚠️</span> Error
+                </div>
+                <div style="color: #e8f5e8;">${error.message}</div>
+            </div>
+        `;
+    }
+}

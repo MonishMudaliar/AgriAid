@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Test script to verify CSV data loading for AgriTech Hub
+Test script to verify CSV data loading for AgriAid+
 """
 
 import pandas as pd
@@ -61,7 +61,7 @@ def test_csv_loading():
         return False
 
 if __name__ == "__main__":
-    print("🌾 AgriTech Hub - CSV Data Test")
+    print("🌾 AgriAid+ - CSV Data Test")
     print("=" * 40)
     
     success = test_csv_loading()

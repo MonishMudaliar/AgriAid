@@ -14,6 +14,8 @@ from xgboost import XGBClassifier
 from lightgbm import LGBMClassifier
 import pickle
 import traceback
+from nakshatra import get_moon_nakshatra_and_crop
+
 
 app = Flask(__name__)
 CORS(app)
@@ -38,6 +40,10 @@ def market():
 def ecom():
     return send_from_directory('static', 'ecom.html')
 
+@app.route('/nakshatra-page')
+def nakshatra_page():
+    return send_from_directory('static', 'nakshatra.html')
+
 @app.route('/login')
 def login():
     return send_from_directory('static', 'login.html')
@@ -53,6 +59,9 @@ def styles():
 @app.route('/script.js')
 def script():
     return send_from_directory('static', 'script.js')
+
+
+ 
 
 # Global variables for ML models
 xgb_model = None
@@ -477,6 +486,42 @@ def chatbot():
     
     return jsonify({"response": response})
 
+@app.route('/nakshatra', methods=['POST'])
+def nakshatra_endpoint():
+    try:
+        data = request.get_json(silent=True) or {}
+        date_str = data.get('date')
+        if not date_str:
+            return jsonify({
+                "error": "Missing required field",
+                "message": "Field 'date' (YYYY-MM-DD) is required"
+            }), 400
+
+        # Validate simple format YYYY-MM-DD
+        try:
+            datetime.strptime(date_str, "%Y-%m-%d")
+        except ValueError:
+            return jsonify({
+                "error": "Invalid date format",
+                "message": "Date must be in YYYY-MM-DD format"
+            }), 400
+
+        result = get_moon_nakshatra_and_crop(date_str)
+
+        return jsonify({
+            "Nakshatra_Name": result.get("Nakshatra_Name"),
+            "Nakshatra_Details": result.get("Nakshatra_Details"),
+            "Rating": result.get("Rating"),
+            "Recommended_Crops": result.get("Recommended_Crops")
+        })
+    except Exception as e:
+        print(f"Error in nakshatra endpoint: {e}")
+        traceback.print_exc()
+        return jsonify({
+            "error": "Error processing request",
+            "message": str(e)
+        }), 500
+
 @app.route('/api/model-info')
 def model_info():
     """Get information about the trained models"""
@@ -649,7 +694,7 @@ if __name__ == '__main__':
     # In debug mode, Flask runs a reloader that starts the app twice.
     # Only initialize in the reloader child process to avoid duplicate loads.
     if os.environ.get("WERKZEUG_RUN_MAIN") == "true" or not app.debug:
-        print("Initializing AgriTech Hub with ML models...")
+        print("Initializing AgriAid+ with ML models...")
         initialize()
     print("Starting Flask server...")
     app.run(debug=True, host='0.0.0.0', port=5000)

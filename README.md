@@ -1,4 +1,4 @@
-# 🌾 AgriTech Hub - Smart Farming Platform
+# 🌾 AgriAid+ - Smart Farming Platform
 
 A comprehensive agricultural platform built with Python (Flask) backend and vanilla HTML/CSS/JavaScript frontend, featuring crop recommendations, weather predictions, market trends, and an e-commerce marketplace for farmers.
 

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nakshatra-Based Crop Recommendation - AgriAid+</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <!-- Header / Navigation -->
+    <header class="header">
+        <nav class="nav container">
+            <a href="/" class="logo">🌾 AgriAid+</a>
+            <div class="nav-links">
+                <a href="/croppred">🌱 Crop Recommendation</a>
+                <a href="/weather">🌤️ Weather</a>
+                <a href="/market">📊 Market Trends</a>
+                <a href="/ecom">🛒 Marketplace</a>
+                <a href="/nakshatra-page">🌙 Nakshatra</a>
+
+            </div>
+            <div class="auth-links">
+                <a href="/login" class="btn-login">🔑 Login</a>
+                <a href="/signup" class="btn-signup">📝 Signup</a>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Page Header -->
+    <div class="page-header">
+        <div class="container">
+            <h1>🌙 Nakshatra-Based Crop Recommendation</h1>
+            <p style="max-width: 700px; margin: 0 auto; font-size: 1.1rem;">
+                Discover the ancient wisdom of <strong>Vedic Agriculture</strong>, where farming aligns with lunar cycles and Nakshatras (constellations) to enhance crop yield and soil health. Plan your farming activities with cosmic timing for sustainable and prosperous harvests.
+            </p>        
+        </div>
+    </div>
+
+    <!-- Form Section -->
+    <section class="container" style="margin-top: 20px;">
+        <div class="form-container" style="max-width: 640px; margin: 0 auto;">
+            <div class="form-group">
+                <label for="nakshatra-date">📅 Select Date</label>
+                <input type="date" id="nakshatra-date" />
+            </div>
+            <button class="btn" onclick="getNakshatra()" style="margin-top: 10px;">🔭 Get Recommendation</button>
+        </div>
+
+        <div id="nakshatra-results" class="results" style="display: none; margin-top: 30px;"></div>
+    </section>
+
+    <!-- Footer (Modular for future reuse) -->
+    <footer class="footer container" style="text-align: center; margin-top: 50px; padding: 20px; border-top: 1px solid #ddd;">
+        <p>© 2025 AgriAid+. All rights reserved.</p>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>
