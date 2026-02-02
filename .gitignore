@@ -1,1 +1,10 @@
 node_modules
+agri_env/ 
+__pycache__/ 
+*.pyc 
+*.pyd 
+*.dll 
+*.lib 
+node_modules
+
+AgriAid/

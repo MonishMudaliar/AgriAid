@@ -37,6 +37,68 @@ async function fetchWeatherData() {
     }
 }
 
+async function getWeatherWorkflow() {
+    // 1. Get the user input
+    const cityInput = document.getElementById('city-input').value; // e.g., "Pune"
+    
+    // UI: Show loading state
+    document.getElementById('weather-status').innerText = "Fetching current weather...";
+
+    try {
+        // --- STEP 1: Get Current Weather & Coordinates ---
+        const currentResponse = await fetch('/api/get-current-weather', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ city: cityInput })
+        });
+
+        const currentData = await currentResponse.json();
+
+        if (currentData.status !== "success") {
+            alert("City not found!");
+            return;
+        }
+
+        // DISPLAY TOP SECTION (Instant)
+        updateCurrentWeatherUI(currentData.current_weather);
+        
+        // --- STEP 2: Use Coordinates to Get GRU Forecast ---
+        document.getElementById('weather-status').innerText = "Running AI Forecast Model...";
+        
+        const forecastResponse = await fetch('/api/get-gru-forecast', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ 
+                lat: currentData.coordinates.lat, 
+                lon: currentData.coordinates.lon 
+            })
+        });
+
+        const forecastData = await forecastResponse.json();
+
+        // DISPLAY BOTTOM SECTION (After delay)
+        updateForecastUI(forecastData.forecast);
+        document.getElementById('weather-status').innerText = "Forecast Complete";
+
+    } catch (error) {
+        console.error("Workflow Error:", error);
+    }
+}
+
+// Helper function to update the Top Section
+function updateCurrentWeatherUI(data) {
+    document.getElementById('temp-display').innerText = `${data.temperature}°C`;
+    document.getElementById('humidity-display').innerText = `${data.humidity}%`;
+    document.getElementById('rain-display').innerText = `${data.rainfall}mm`;
+    // ... update other fields
+}
+
+// Helper function to update the Bottom Section (Chart/Table)
+function updateForecastUI(forecastList) {
+    console.log("7-Day GRU Forecast:", forecastList);
+    // Add your logic here to render the chart or table
+}
+
 function displayWeatherData(data) {
     // Current weather
     const currentWeatherDiv = document.getElementById('current-weather');
@@ -57,6 +119,10 @@ function displayWeatherData(data) {
             <h4>💨 Wind Speed</h4>
             <p>${data.current_weather.wind_speed} km/h</p>
         </div>
+        <div class="weather-card">
+            <h4>🧭 Pressure</h4>
+            <p>${data.current_weather.pressure ?? '—'} hPa</p>
+        </div>
     `;
     
     // Forecast
@@ -65,11 +131,11 @@ function displayWeatherData(data) {
     data.predictions.forEach(day => {
         forecastHTML += `
             <div class="weather-card">
-                <h4>${day.date}</h4>
-                <p style="font-size: 1.5rem; margin: 10px 0;">${day.condition}</p>
-                <p><strong>${day.temperature}°C</strong></p>
+                <h4>${new Date(day.date).toDateString()}</h4>
+                <p style="font-size: 1.5rem; margin: 10px 0;"><strong>${day.temperature}°C</strong></p>
                 <p>Humidity: ${day.humidity}%</p>
-                <p>Rain: ${day.rainfall}mm</p>
+                <p>Rain: ${day.rainfall ?? '—'} mm</p>
+                <p>Wind: ${day.wind_speed ?? '—'} km/h</p>
             </div>
         `;
     });

@@ -24,37 +24,30 @@
             </div>
         </nav>
     </header>
-
-    <!-- Weather Prediction Page 
-    <main id="weather-page" class="page active">
-        <div class="page-header">
-            <div class="container">
-                <h1>🌤️ Weather Prediction</h1>
-                <p>Get accurate weather forecasts to plan your farming activities</p>
-            </div>
-        </div>
-
-        <div class="container">-->
-            
             <div id="weather-results" class="results">
-                <h2>🌡️ Current Weather</h2>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                    <h2>🌡️ Current Weather</h2>
+                    <small style="color: #6b9c7a;"></small>
+                </div>
                 <div id="current-weather" class="weather-grid"></div>
             </div>
 
             <div id="weather-forecast" class="results">
-                <h2>📅 7-Day Weather Forecast</h2>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                    <h2>📅 7-Day Forecast</h2>
+                    <small style="color: #6b9c7a;"></small>
+                </div>
                 <div id="forecast-grid" class="weather-grid"></div>
             </div>
 
             <div style="text-align: center; margin-top: 30px;">
-                <button onclick="fetchWeatherData()" class="btn" style="max-width: 200px;">🔄 Refresh Weather Data</button>
+                <button onclick="fetchWeatherData()" class="btn" style="max-width: 220px;">🔄 Refresh Forecast</button>
             </div>
         </div>
     </main>
 
     <script src="script.js"></script>
     <script>
-        // Load weather data when page loads
         document.addEventListener('DOMContentLoaded', function() {
             fetchWeatherData();
         });

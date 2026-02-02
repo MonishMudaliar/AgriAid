@@ -3,133 +3,226 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Signup - AgriAid+</title>
+    <title>Sign Up - AgriAid+</title>
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="signup-styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
 </head>
 <body>
-    <!-- Signup Page with Split Layout -->
-    <main id="signup-page" class="page active">
-        <div class="split-layout signup-layout">
-            <!-- Left Panel - Application Information -->
-            <div class="info-panel signup-info-panel">
-                <div class="info-content">
-                    <div class="skip-link-container">
-                        <a href="/" class="skip-link">Skip for now</a>
-                    </div>
-                    <h1 class="app-title">AgriAid+</h1>
-                    <p class="app-tagline">Smart Farming Made Simple</p>
-                    <p class="app-description">
-                        AI-powered crop advice, weather insights, and a farmer's marketplace — all in one platform.
-                    </p>
-                </div>
-            </div>
+    <div class="auth-container">
+        <!-- Confetti Canvas -->
+        <canvas id="confetti-canvas" class="confetti-canvas"></canvas>
 
-            <!-- Right Panel - Signup Form -->
-            <div class="form-panel signup-form-panel">
-                <div class="form-content">
-                    <div class="form-header">
-                        <h2>Join AgriAid+</h2>
-                        <p>Create your account and unlock smart farming features</p>
-                    </div>
-
-                    <form id="signup-form" class="auth-form signup-form">
-                        <div class="form-group">
-                            <label for="signup-name">
-                                <span class="icon">👤</span>
-                                Full Name
-                            </label>
-                            <input type="text" id="signup-name" name="name" placeholder="Enter your full name" required>
-                            <small>As it appears on official documents</small>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="signup-email">
-                                <span class="icon">📧</span>
-                                Email Address
-                            </label>
-                            <input type="email" id="signup-email" name="email" placeholder="Enter your email address" required>
-                            <small>We'll send you important updates and recommendations</small>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="signup-password">
-                                <span class="icon">🔒</span>
-                                Password
-                            </label>
-                            <input type="password" id="signup-password" name="password" placeholder="Create a strong password" required>
-                            <small>Minimum 6 characters with letters and numbers</small>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="signup-confirm-password">
-                                <span class="icon">🔒</span>
-                                Confirm Password
-                            </label>
-                            <input type="password" id="signup-confirm-password" name="confirm_password" placeholder="Confirm your password" required>
-                            <small>Must match your password exactly</small>
-                        </div>
-
-                        <div class="form-options signup-options">
-                            <label class="checkbox-label">
-                                <input type="checkbox" name="terms" required>
-                                <span class="checkmark"></span>
-                                I agree to the <a href="#" class="terms-link">Terms of Service</a> and <a href="#" class="terms-link">Privacy Policy</a>
-                            </label>
-                        </div>
-
-                        <button type="submit" class="btn btn-primary btn-signup-primary">
-                            <span class="icon">👤</span>
-                            CREATE ACCOUNT
-                        </button>
-                    </form>
-
-                    <div class="form-footer">
-                        <p>Already have an account?</p>
-                        <a href="/login" class="btn btn-secondary btn-signup-secondary">
-                            <span class="icon">🔑</span>
-                            SIGN IN
-                        </a>
-                    </div>
-                </div>
+        <!-- Modal -->
+        <div id="modal" class="modal" style="display: none;">
+            <div class="modal-content">
+                <button id="modal-close" class="modal-close" style="display: none;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+                <div id="modal-content-inner"></div>
             </div>
         </div>
-    </main>
 
-    <script>
-        document.getElementById('signup-form').addEventListener('submit', function(e) {
-            e.preventDefault();
-            
-            const name = document.getElementById('signup-name').value;
-            const email = document.getElementById('signup-email').value;
-            const password = document.getElementById('signup-password').value;
-            const confirmPassword = document.getElementById('signup-confirm-password').value;
-            const terms = document.querySelector('input[name="terms"]').checked;
-            
-            // Simple validation
-            if (!name || !email || !password || !confirmPassword) {
-                alert('Please fill in all fields');
-                return;
-            }
-            
-            if (password.length < 6) {
-                alert('Password must be at least 6 characters long');
-                return;
-            }
-            
-            if (password !== confirmPassword) {
-                alert('Passwords do not match');
-                return;
-            }
-            
-            if (!terms) {
-                alert('Please agree to the Terms of Service and Privacy Policy');
-                return;
-            }
-            
-            // Demo signup success
-            alert('🎉 Account created successfully! Welcome to AgriAid+');
-            window.location.href = "/";
-        });
-    </script>
+        <!-- Brand Header -->
+        <div class="brand-header">
+            <div class="brand-logo">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path>
+                </svg>
+            </div>
+            <h1 class="brand-name">AgriAid+</h1>
+        </div>
+
+        <!-- Main Content -->
+        <div class="auth-main">
+            <!-- Gradient Background -->
+            <div class="gradient-background">
+                <svg width="100%" height="100%" viewBox="0 0 800 600" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+                    <defs>
+                        <linearGradient id="rev_grad1" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color: hsl(142, 76%, 36%); stop-opacity:0.8" />
+                            <stop offset="100%" style="stop-color: hsl(142, 71%, 45%); stop-opacity:0.6" />
+                        </linearGradient>
+                        <linearGradient id="rev_grad2" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" style="stop-color: hsl(142, 76%, 36%); stop-opacity:0.9" />
+                            <stop offset="50%" style="stop-color: hsl(142, 71%, 45%); stop-opacity:0.7" />
+                            <stop offset="100%" style="stop-color: hsl(142, 76%, 36%); stop-opacity:0.6" />
+                        </linearGradient>
+                        <radialGradient id="rev_grad3" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%" style="stop-color: hsl(142, 76%, 36%); stop-opacity:0.8" />
+                            <stop offset="100%" style="stop-color: hsl(142, 71%, 45%); stop-opacity:0.4" />
+                        </radialGradient>
+                        <filter id="rev_blur1" x="-50%" y="-50%" width="200%" height="200%">
+                            <feGaussianBlur stdDeviation="35"/>
+                        </filter>
+                        <filter id="rev_blur2" x="-50%" y="-50%" width="200%" height="200%">
+                            <feGaussianBlur stdDeviation="25"/>
+                        </filter>
+                        <filter id="rev_blur3" x="-50%" y="-50%" width="200%" height="200%">
+                            <feGaussianBlur stdDeviation="45"/>
+                        </filter>
+                    </defs>
+                    <g class="float-animation-1">
+                        <ellipse cx="200" cy="500" rx="250" ry="180" fill="url(#rev_grad1)" filter="url(#rev_blur1)" transform="rotate(-30 200 500)"/>
+                        <rect x="500" y="100" width="300" height="250" rx="80" fill="url(#rev_grad2)" filter="url(#rev_blur2)" transform="rotate(15 650 225)"/>
+                    </g>
+                    <g class="float-animation-2">
+                        <circle cx="650" cy="450" r="150" fill="url(#rev_grad3)" filter="url(#rev_blur3)" opacity="0.7"/>
+                        <ellipse cx="50" cy="150" rx="180" ry="120" fill="hsl(142, 76%, 36%)" filter="url(#rev_blur2)" opacity="0.8"/>
+                    </g>
+                </svg>
+            </div>
+
+            <!-- Form Container -->
+            <fieldset id="form-fieldset" class="form-fieldset">
+                <!-- Step 1: Initial - Login/SignUp Buttons -->
+                <div id="step-initial" class="auth-step active">
+                    <div class="step-content">
+                        <h2 class="step-title">Get started with Us</h2>
+                        <div class="social-buttons">
+                            <div class="glass-button-wrap">
+                                <div class="glass-button-shadow"></div>
+                                <button type="button" class="glass-button glass-button-sm" id="login-btn">
+                                    <span class="glass-button-text">
+                                        <span>LogIn</span>
+                                    </span>
+                                </button>
+                            </div>
+                            <div class="glass-button-wrap">
+                                <div class="glass-button-shadow"></div>
+                                <button type="button" class="glass-button glass-button-sm" id="signup-btn">
+                                    <span class="glass-button-text">
+                                        <span>SignUp</span>
+                                    </span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 2: Username and Mobile -->
+                <div id="step-details" class="auth-step">
+                    <div class="step-content">
+                        <h2 class="step-title">Create Your Account</h2>
+                        <p class="step-subtitle">Enter your details to get started</p>
+                    </div>
+                </div>
+
+                <!-- Step 3: OTP Verification -->
+                <div id="step-otp" class="auth-step">
+                    <div class="step-content">
+                        <h2 class="step-title">Verify Your Mobile</h2>
+                        <p class="step-subtitle">Enter the OTP sent to your mobile number</p>
+                    </div>
+                </div>
+
+                <!-- Form -->
+                <form id="signup-form" class="signup-form">
+                    <!-- Username Input -->
+                    <div class="glass-input-wrap" id="username-input-wrap" style="display: none;">
+                        <div class="glass-input">
+                            <span class="glass-input-text-area"></span>
+                            <div class="input-icon">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                                    <circle cx="12" cy="7" r="4"></circle>
+                                </svg>
+                            </div>
+                            <input type="text" id="username-input" placeholder="Username" autocomplete="username" />
+                        </div>
+                    </div>
+
+                    <!-- Mobile Input -->
+                    <div class="glass-input-wrap" id="mobile-input-wrap" style="display: none;">
+                        <div class="glass-input">
+                            <span class="glass-input-text-area"></span>
+                            <div class="input-icon">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+                                </svg>
+                            </div>
+                            <input type="tel" id="mobile-input" placeholder="Mobile Number" autocomplete="tel" maxlength="10" />
+                            <div class="input-action" id="mobile-action" style="display: none;">
+                                <div class="glass-button-wrap">
+                                    <div class="glass-button-shadow"></div>
+                                    <button type="button" class="glass-button glass-button-icon" id="mobile-submit-btn" aria-label="Submit details">
+                                        <span class="glass-button-text">
+                                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <line x1="5" y1="12" x2="19" y2="12"></line>
+                                                <polyline points="12 5 19 12 12 19"></polyline>
+                                            </svg>
+                                        </span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Submit Button for Details Step -->
+                    <div id="details-submit-wrap" style="display: none; margin-top: 1.5rem; width: 100%; max-width: 300px;">
+                        <div class="glass-button-wrap">
+                            <div class="glass-button-shadow"></div>
+                            <button type="button" class="glass-button glass-button-sm" id="details-submit-btn">
+                                <span class="glass-button-text">
+                                    <span>Submit</span>
+                                </span>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <button type="button" id="details-back-btn" class="back-button" style="display: none;">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="19" y1="12" x2="5" y2="12"></line>
+                            <polyline points="12 19 5 12 12 5"></polyline>
+                        </svg>
+                        Go back
+                    </button>
+
+                    <!-- OTP Input -->
+                    <div class="glass-input-wrap" id="otp-input-wrap" style="display: none;">
+                        <div class="glass-input">
+                            <span class="glass-input-text-area"></span>
+                            <div class="input-icon">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                </svg>
+                            </div>
+                            <input type="text" id="otp-input" placeholder="Enter OTP" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" inputmode="numeric" />
+                            <div class="input-action" id="otp-action" style="display: none;">
+                                <div class="glass-button-wrap">
+                                    <div class="glass-button-shadow"></div>
+                                    <button type="submit" class="glass-button glass-button-icon" id="otp-submit-btn" aria-label="Verify OTP">
+                                        <span class="glass-button-text">
+                                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <polyline points="20 6 9 17 4 12"></polyline>
+                                            </svg>
+                                        </span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="otp-resend" style="display: none; text-align: center; margin-top: 1rem;">
+                        <button type="button" id="resend-otp-btn" class="back-button" style="margin: 0;">
+                            Resend OTP
+                        </button>
+                    </div>
+                    <button type="button" id="otp-back-btn" class="back-button" style="display: none;">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="19" y1="12" x2="5" y2="12"></line>
+                            <polyline points="12 19 5 12 12 5"></polyline>
+                        </svg>
+                        Go back
+                    </button>
+                </form>
+            </fieldset>
+        </div>
+    </div>
+
+    <script src="signup-script.js"></script>
 </body>
 </html>
