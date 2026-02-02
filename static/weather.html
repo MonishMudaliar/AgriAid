@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Weather Prediction - AgriAid+</title>
     <link rel="stylesheet" href="styles.css">
 </head>
+
 <body>
     <!-- Navigation -->
     <header class="header">
@@ -24,33 +26,43 @@
             </div>
         </nav>
     </header>
-            <div id="weather-results" class="results">
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-                    <h2>🌡️ Current Weather</h2>
-                    <small style="color: #6b9c7a;"></small>
-                </div>
-                <div id="current-weather" class="weather-grid"></div>
-            </div>
-
-            <div id="weather-forecast" class="results">
-                <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
-                    <h2>📅 7-Day Forecast</h2>
-                    <small style="color: #6b9c7a;"></small>
-                </div>
-                <div id="forecast-grid" class="weather-grid"></div>
-            </div>
-
-            <div style="text-align: center; margin-top: 30px;">
-                <button onclick="fetchWeatherData()" class="btn" style="max-width: 220px;">🔄 Refresh Forecast</button>
-            </div>
+    <div class="input-section"
+        style="background: rgba(45, 74, 62, 0.4); padding: 20px; border-radius: 15px; text-align: center; margin-bottom: 30px;">
+        <label for="city-select" style="color: #e8f5e8; font-size: 1.1rem; margin-right: 15px;">📍 Select City:</label>
+        <select id="city-select" class="form-input"
+            style="max-width: 250px; padding: 10px; border-radius: 8px; border: 1px solid #4a7c59; background: #1a1a1a; color: white;">
+            <option value="" disabled selected>-- Choose a City --</option>
+        </select>
+        <div style="margin-top: 15px; color: #9FE29F; font-size: 1.1rem;">
+            📅 Current Date: <span id="current-date-display" style="font-weight: bold; color: white;">Loading...</span>
         </div>
+    </div>
+
+    <div id="weather-loading" style="display: none; text-align: center; margin: 40px 0;">
+        <div style="font-size: 2rem; margin-bottom: 10px;">⏳</div>
+        <div style="color: #a5d6a7;">Fetching historical data and generating AI forecast...</div>
+    </div>
+
+    <div id="weather-forecast" class="results" style="display: none;">
+        <div
+            style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 20px;">
+            <h2>🌤️ 7-Day Weather Forecast</h2>
+            <span id="forecast-city-name" style="color: #6b9c7a; font-weight: bold;"></span>
+        </div>
+        <div id="forecast-grid" class="weather-grid"
+            style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px;">
+            <!-- Forecast cards will be injected here -->
+        </div>
+    </div>
+    </div>
     </main>
 
     <script src="script.js"></script>
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
+        document.addEventListener('DOMContentLoaded', function () {
             fetchWeatherData();
         });
     </script>
 </body>
+
 </html>

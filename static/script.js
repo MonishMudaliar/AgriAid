@@ -24,122 +24,133 @@ function displayCropResults(result) {
     `;
 }
 
-// Weather functions
-async function fetchWeatherData() {
-    try {
-        const response = await fetch('/api/weather-prediction');
-        const data = await response.json();
-        displayWeatherData(data);
-    } catch (error) {
-        console.error('Error:', error);
-        document.getElementById('current-weather').innerHTML = '<p style="color: #e74c3c;">Error loading weather data</p>';
-        document.getElementById('forecast-grid').innerHTML = '<p style="color: #e74c3c;">Error loading forecast data</p>';
+// Weather functions - Revised Flow
+async function initializeWeatherPage() {
+    const dateDisplay = document.getElementById('current-date-display');
+    if (dateDisplay) {
+        const now = new Date();
+        dateDisplay.textContent = now.toLocaleDateString('en-US', {
+            weekday: 'long',
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
+        });
+    }
+
+    await loadCities();
+
+    // Add event listener for city change
+    const citySelect = document.getElementById('city-select');
+    if (citySelect) {
+        citySelect.addEventListener('change', function () {
+            const selectedCity = this.value;
+            if (selectedCity) {
+                fetchCityForecast(selectedCity);
+            }
+        });
     }
 }
 
-async function getWeatherWorkflow() {
-    // 1. Get the user input
-    const cityInput = document.getElementById('city-input').value; // e.g., "Pune"
-    
-    // UI: Show loading state
-    document.getElementById('weather-status').innerText = "Fetching current weather...";
+async function loadCities() {
+    try {
+        const response = await fetch('/api/cities');
+        const data = await response.json();
+
+        const citySelect = document.getElementById('city-select');
+        if (citySelect && data.cities) {
+            // Clear existing options except first
+            citySelect.innerHTML = '<option value="" disabled selected>-- Choose a City --</option>';
+
+            data.cities.forEach(city => {
+                const option = document.createElement('option');
+                option.value = city;
+                option.textContent = city;
+                citySelect.appendChild(option);
+            });
+        }
+    } catch (error) {
+        console.error('Error loading cities:', error);
+    }
+}
+
+async function fetchCityForecast(city) {
+    const loadingDiv = document.getElementById('weather-loading');
+    const forecastDiv = document.getElementById('weather-forecast');
+    const gridDiv = document.getElementById('forecast-grid');
+    const cityNameSpan = document.getElementById('forecast-city-name');
+
+    // UI State: Loading
+    if (loadingDiv) loadingDiv.style.display = 'block';
+    if (forecastDiv) forecastDiv.style.display = 'none';
 
     try {
-        // --- STEP 1: Get Current Weather & Coordinates ---
-        const currentResponse = await fetch('/api/get-current-weather', {
+        const response = await fetch('/api/predict-weather', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ city: cityInput })
+            body: JSON.stringify({ city: city })
         });
 
-        const currentData = await currentResponse.json();
+        const data = await response.json();
 
-        if (currentData.status !== "success") {
-            alert("City not found!");
-            return;
+        if (data.error) {
+            throw new Error(data.error);
         }
 
-        // DISPLAY TOP SECTION (Instant)
-        updateCurrentWeatherUI(currentData.current_weather);
-        
-        // --- STEP 2: Use Coordinates to Get GRU Forecast ---
-        document.getElementById('weather-status').innerText = "Running AI Forecast Model...";
-        
-        const forecastResponse = await fetch('/api/get-gru-forecast', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-                lat: currentData.coordinates.lat, 
-                lon: currentData.coordinates.lon 
-            })
-        });
+        // UI State: Success
+        if (loadingDiv) loadingDiv.style.display = 'none';
+        if (forecastDiv) forecastDiv.style.display = 'block';
+        if (cityNameSpan) cityNameSpan.textContent = `for ${data.city}`;
 
-        const forecastData = await forecastResponse.json();
+        // Render Forecast
+        if (gridDiv && data.forecast) {
+            let html = '';
+            data.forecast.forEach(day => {
+                const dateObj = new Date(day.date);
+                const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
+                const dateStr = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
-        // DISPLAY BOTTOM SECTION (After delay)
-        updateForecastUI(forecastData.forecast);
-        document.getElementById('weather-status').innerText = "Forecast Complete";
+                // Determine icon (simple logic)
+                let icon = '🌤️';
+                const cond = (day.weather_condition || '').toLowerCase();
+                if (cond.includes('rain')) icon = '🌧️';
+                else if (cond.includes('cloud')) icon = '☁️';
+                else if (cond.includes('clear') || cond.includes('sun')) icon = '☀️';
+                else if (cond.includes('storm')) icon = '⛈️';
+
+                html += `
+                    <div class="weather-card" style="text-align: center;">
+                        <div style="background: rgba(107, 156, 122, 0.2); padding: 5px 10px; border-radius: 10px; display: inline-block; margin-bottom: 10px; font-weight: bold; color: #9FE29F;">
+                            ${dayName}, ${dateStr}
+                        </div>
+                        <div style="font-size: 3rem; margin: 10px 0;">${icon}</div>
+                        <div style="font-size: 1.2rem; font-weight: bold; color: white; margin-bottom: 5px;">${day.weather_condition}</div>
+                        
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 15px; font-size: 0.9rem; color: #c8e6c9;">
+                            <div style="background: rgba(0,0,0,0.2); padding: 8px; border-radius: 8px;">
+                                <div>🌡️ Temp</div>
+                                <div style="font-weight: bold; color: #fff;">${day.avg_temp}°C</div>
+                            </div>
+                            <div style="background: rgba(0,0,0,0.2); padding: 8px; border-radius: 8px;">
+                                <div>💧 Hum</div>
+                                <div style="font-weight: bold; color: #fff;">${day.avg_humidity}%</div>
+                            </div>
+                            <div style="background: rgba(0,0,0,0.2); padding: 8px; border-radius: 8px;">
+                                <div>💨 Wind</div>
+                                <div style="font-weight: bold; color: #fff;">${day.wind_speed} <small>km/h</small></div>
+                            </div>
+                            <!-- You can add pressure or other fields if needed, layout permits -->
+                        </div>
+                    </div>
+                `;
+            });
+            gridDiv.innerHTML = html;
+        }
 
     } catch (error) {
-        console.error("Workflow Error:", error);
+        console.error('Forecast Error:', error);
+        if (loadingDiv) loadingDiv.style.display = 'none';
+        alert("Failed to load forecast: " + error.message);
     }
-}
-
-// Helper function to update the Top Section
-function updateCurrentWeatherUI(data) {
-    document.getElementById('temp-display').innerText = `${data.temperature}°C`;
-    document.getElementById('humidity-display').innerText = `${data.humidity}%`;
-    document.getElementById('rain-display').innerText = `${data.rainfall}mm`;
-    // ... update other fields
-}
-
-// Helper function to update the Bottom Section (Chart/Table)
-function updateForecastUI(forecastList) {
-    console.log("7-Day GRU Forecast:", forecastList);
-    // Add your logic here to render the chart or table
-}
-
-function displayWeatherData(data) {
-    // Current weather
-    const currentWeatherDiv = document.getElementById('current-weather');
-    currentWeatherDiv.innerHTML = `
-        <div class="weather-card">
-            <h4>🌡️ Temperature</h4>
-            <p>${data.current_weather.temperature}°C</p>
-        </div>
-        <div class="weather-card">
-            <h4>💧 Humidity</h4>
-            <p>${data.current_weather.humidity}%</p>
-        </div>
-        <div class="weather-card">
-            <h4>🌧️ Rainfall</h4>
-            <p>${data.current_weather.rainfall}mm</p>
-        </div>
-        <div class="weather-card">
-            <h4>💨 Wind Speed</h4>
-            <p>${data.current_weather.wind_speed} km/h</p>
-        </div>
-        <div class="weather-card">
-            <h4>🧭 Pressure</h4>
-            <p>${data.current_weather.pressure ?? '—'} hPa</p>
-        </div>
-    `;
-    
-    // Forecast
-    const forecastDiv = document.getElementById('forecast-grid');
-    let forecastHTML = '';
-    data.predictions.forEach(day => {
-        forecastHTML += `
-            <div class="weather-card">
-                <h4>${new Date(day.date).toDateString()}</h4>
-                <p style="font-size: 1.5rem; margin: 10px 0;"><strong>${day.temperature}°C</strong></p>
-                <p>Humidity: ${day.humidity}%</p>
-                <p>Rain: ${day.rainfall ?? '—'} mm</p>
-                <p>Wind: ${day.wind_speed ?? '—'} km/h</p>
-            </div>
-        `;
-    });
-    forecastDiv.innerHTML = forecastHTML;
 }
 
 // Market functions
@@ -158,16 +169,16 @@ function displayMarketData(data) {
     const tbody = document.getElementById('market-tbody');
     const lastUpdated = document.getElementById('last-updated');
     const insightsGrid = document.getElementById('insights-grid');
-    
+
     // Update last updated time
     lastUpdated.textContent = `Last updated: ${new Date(data.last_updated).toLocaleString()}`;
-    
+
     // Market table
     let tableHTML = '';
     data.trends.forEach(trend => {
         const trendColor = trend.trend === 'Rising' ? '#27ae60' : trend.trend === 'Falling' ? '#e74c3c' : '#f39c12';
         const demandColor = trend.demand === 'High' ? '#27ae60' : trend.demand === 'Medium' ? '#f39c12' : '#e74c3c';
-        
+
         tableHTML += `
             <tr>
                 <td>${trend.crop}</td>
@@ -178,7 +189,7 @@ function displayMarketData(data) {
         `;
     });
     tbody.innerHTML = tableHTML;
-    
+
     // Market insights
     let insightsHTML = '';
     data.trends.forEach(trend => {
@@ -205,7 +216,7 @@ function displayMarketData(data) {
 function toggleAddProductForm() {
     const form = document.getElementById('add-product-form');
     const btn = document.getElementById('add-product-btn');
-    
+
     if (form.style.display === 'none') {
         form.style.display = 'block';
         btn.textContent = '❌ Cancel';
@@ -229,9 +240,9 @@ async function fetchProducts() {
 function displayProducts(products) {
     const productsGrid = document.getElementById('products-grid');
     const productsCount = document.getElementById('products-count');
-    
+
     productsCount.textContent = products.length;
-    
+
     let productsHTML = '';
     products.forEach(product => {
         productsHTML += `
@@ -265,11 +276,11 @@ function handleChatbotKeyPress(event) {
     if (event.key === 'Enter') {
         const input = event.target;
         const message = input.value.trim();
-        
+
         if (message) {
             addUserMessage(message);
             input.value = '';
-            
+
             // Simulate bot response
             setTimeout(() => {
                 const botResponse = getBotResponse(message);
@@ -299,7 +310,7 @@ function addBotMessage(message) {
 
 function getBotResponse(message) {
     const lowerMessage = message.toLowerCase();
-    
+
     if (lowerMessage.includes('hello') || lowerMessage.includes('hi')) {
         return "Hello! I'm your agricultural assistant. How can I help you today?";
     } else if (lowerMessage.includes('crop') || lowerMessage.includes('recommend')) {
@@ -316,16 +327,16 @@ function getBotResponse(message) {
 }
 
 // Initialize page
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', function () {
     console.log('AgriAid+ loaded successfully!');
-    
+
     // Check if we're on a page that needs data loading
     if (document.getElementById('crop-form')) {
         console.log('Crop recommendation page loaded');
         // Add event listener for crop form
-        document.getElementById('crop-form').addEventListener('submit', async function(e) {
+        document.getElementById('crop-form').addEventListener('submit', async function (e) {
             e.preventDefault();
-            
+
             const formData = new FormData(e.target);
             const data = {
                 N: parseInt(formData.get('N')),
@@ -357,9 +368,9 @@ document.addEventListener('DOMContentLoaded', function() {
     if (document.getElementById('nakshatra-results')) {
         console.log('Nakshatra page loaded');
     }
-    if (document.getElementById('weather-results')) {
-        console.log('Weather page loaded');
-        fetchWeatherData();
+    if (document.getElementById('city-select')) {
+        console.log('Weather page loaded with revised flow');
+        initializeWeatherPage();
     }
     if (document.getElementById('market-results')) {
         console.log('Market page loaded');
@@ -368,11 +379,11 @@ document.addEventListener('DOMContentLoaded', function() {
     if (document.getElementById('products-results')) {
         console.log('E-commerce page loaded');
         fetchProducts();
-        
+
         // Add event listener for add product form
-        document.getElementById('add-product-form').addEventListener('submit', async function(e) {
+        document.getElementById('add-product-form').addEventListener('submit', async function (e) {
             e.preventDefault();
-            
+
             const product = {
                 name: document.getElementById('product-name').value,
                 price: parseInt(document.getElementById('product-price').value),
@@ -403,13 +414,13 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
-    
+
     // Fertilizer recommendation handler
     const fertBtn = document.getElementById('fertilizer-btn');
     if (fertBtn) {
-        fertBtn.addEventListener('click', async function(e) {
+        fertBtn.addEventListener('click', async function (e) {
             e.preventDefault();
-            
+
             // Show loading state
             const fertResults = document.getElementById('fertilizer-results');
             fertResults.style.display = 'block';
@@ -421,7 +432,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <div style="color: #c8e6c9;">Analyzing soil parameters and crop requirements...</div>
                 </div>
             `;
-            
+
             // Get form values
             const soilColor = document.getElementById('soilColor').value.toLowerCase(); // Convert to lowercase
             const nitrogen = parseFloat(document.getElementById('fN').value);
@@ -431,7 +442,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const rainfall = parseFloat(document.getElementById('fRain').value);
             const temperature = parseFloat(document.getElementById('fTemp').value);
             const crop = document.getElementById('fCrop').value.toLowerCase(); // Convert to lowercase
-            
+
             // Prepare data for API
             const data = {
                 "Soil_color": soilColor,
@@ -443,7 +454,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 "Temperature": temperature,
                 "Crop": crop
             };
-            
+
             try {
                 // Call the fertilizer prediction API
                 const response = await fetch('/predict', {
@@ -453,15 +464,15 @@ document.addEventListener('DOMContentLoaded', function() {
                     },
                     body: JSON.stringify(data)
                 });
-                
+
                 if (!response.ok) {
                     const errorData = await response.json();
                     throw new Error(errorData.message || 'Error predicting fertilizer');
                 }
-                
+
                 const result = await response.json();
                 displayFertilizerResults(result);
-                
+
             } catch (error) {
                 console.error('Error:', error);
                 fertResults.innerHTML = `
@@ -479,11 +490,11 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
-    
+
     // Function to display fertilizer prediction results
     function displayFertilizerResults(result) {
         const fertResults = document.getElementById('fertilizer-results');
-        
+
         fertResults.innerHTML = `
             <div style="background: linear-gradient(145deg, rgba(26, 26, 26, 0.95) 0%, rgba(45, 74, 62, 0.95) 100%); border: 2px solid rgba(74, 124, 89, 0.4); border-radius: 16px; padding: 28px;">
                 <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px; color: #98B6FF; font-weight: 700; font-size: 1.5rem;">

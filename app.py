@@ -13,7 +13,10 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import LabelEncoder
 from sklearn.metrics import accuracy_score
 from xgboost import XGBClassifier
+from xgboost import XGBClassifier
 from lightgbm import LGBMClassifier
+from tensorflow.keras.models import load_model
+import joblib
 import pickle
 import traceback
 from nakshatra import get_moon_nakshatra_and_crop
@@ -94,6 +97,27 @@ weather_scaler = None
 weather_sequence_length = 30  # default sequence length used by the GRU model
 WEATHER_FEATURES = ["temperature", "humidity", "pressure", "wind_speed", "rainfall"]
 DEFAULT_COORDS = {"lat": 28.6139, "lon": 77.2090}  # New Delhi as default
+
+# ---------------------------------------------------------
+# NEW GLOBAL VARIABLES (Add/Update these)
+# ---------------------------------------------------------
+gru_model = None
+condition_clf = None
+# weather_scaler is already defined above
+city_list = []
+
+# Map your cities to Lat/Lon for the API History Fetch
+# (You can expand this list later)
+CITY_COORDINATES = {
+    "Ahmednagar": {"lat": 19.09, "lon": 74.74},
+    "Akola": {"lat": 20.70, "lon": 77.00},
+    "Mumbai": {"lat": 19.07, "lon": 72.87},
+    "Pune": {"lat": 18.52, "lon": 73.85},
+    "Nagpur": {"lat": 21.14, "lon": 79.08},
+    "Nashik": {"lat": 19.99, "lon": 73.78},
+    # Default fallback
+    "Default": {"lat": 19.07, "lon": 72.87}
+}
 
 # Initialization guard to prevent double-loading under the Flask reloader
 initialized = False
@@ -604,6 +628,40 @@ def generate_weather_forecast(history_df: pd.DataFrame, days=7):
         traceback.print_exc()
         return _fallback_weather_forecast(base_temp=base_temp, base_humidity=base_humidity, base_rain=base_rain, days=days)
 
+# ---------------------------------------------------------
+# INITIALIZATION FUNCTION
+# ---------------------------------------------------------
+def load_weather_system():
+    global gru_model, condition_clf, weather_scaler, city_list
+    try:
+        # Load the files generated from Colab
+        # Note: weather_gru.keras expected to be in root
+        if os.path.exists('weather_gru.keras'):
+            gru_model = load_model('weather_gru.keras')
+            print("✅ GRU Weather Model Loaded properly.")
+        else:
+             print("⚠️ weather_gru.keras not found in root.")
+
+        if os.path.exists('condition_classifier.pkl'):
+            condition_clf = joblib.load('condition_classifier.pkl')
+        else:
+            print("⚠️ condition_classifier.pkl not found.")
+
+        if os.path.exists('weather_scaler.pkl'):
+            weather_scaler = joblib.load('weather_scaler.pkl')
+        else:
+            print("⚠️ weather_scaler.pkl (joblib) not found.")
+
+        if os.path.exists('city_list.pkl'):
+            city_list = joblib.load('city_list.pkl')
+        else:
+            print("⚠️ city_list.pkl not found.")
+
+        print("✅ Weather System Loaded: GRU, Classifier, and Cities.")
+    except Exception as e:
+        print(f"⚠️ Error loading weather system: {e}")
+        print("Make sure weather_models.zip is unzipped in the project root.")
+
 # Initialize models when app starts
 def initialize():
     global initialized
@@ -612,6 +670,7 @@ def initialize():
     train_models()
     load_fertilizer_models()
     load_weather_model()
+    load_weather_system() # New weather system
     initialized = True
 
 # Flask 3.x removed some lifecycle hooks; we'll initialize in __main__ with a guard
@@ -1377,6 +1436,153 @@ def verify_login_otp():
             "success": False,
             "message": "Failed to verify OTP. Please try again."
         }), 500
+
+
+# ---------------------------------------------------------
+# NEW API ENDPOINTS
+# ---------------------------------------------------------
+
+@app.route('/api/cities', methods=['GET'])
+def get_cities():
+    """Return list of cities for the frontend dropdown"""
+    if not city_list:
+        return jsonify({"cities": ["Pune", "Mumbai", "Nagpur"]}) # Fallback
+    return jsonify({"cities": list(city_list)}) # Ensure it's list serializable
+
+@app.route('/api/predict-weather', methods=['POST'])
+def predict_weather():
+    data = request.json
+    city_name = data.get('city', 'Pune')
+
+    if not gru_model:
+        return jsonify({"error": "Weather models not active. Check server logs."}), 500
+
+    # 1. Get Coordinates
+    coords = CITY_COORDINATES.get(city_name, CITY_COORDINATES["Default"])
+
+    # 2. Fetch 35 days of history (Buffer for safety)
+    try:
+        end_date = datetime.now().date()
+        start_date = end_date - timedelta(days=35)
+        
+        # Open-Meteo API
+        url = f"https://archive-api.open-meteo.com/v1/archive?latitude={coords['lat']}&longitude={coords['lon']}&start_date={start_date}&end_date={end_date}&daily=temperature_2m_mean,relative_humidity_2m_mean,wind_speed_10m_max,surface_pressure_mean&timezone=auto"
+        
+        resp = requests.get(url, timeout=5).json()
+        daily = resp.get('daily', {})
+
+        if 'time' not in daily:
+            raise ValueError("External API unavailable or invalid response")
+
+        # 3. Process History (Last 30 days)
+        # Format: [Temp, Humidity, Wind, Pressure]
+        input_data = []
+        
+        # Check if we have enough data
+        if len(daily['time']) < 1:
+             raise ValueError("Not enough historical data received.")
+
+        idx = len(daily['time']) - 1
+        count = 0
+        
+        # Loop backwards to get most recent days
+        # We need daily['temperature_2m_mean'], daily['relative_humidity_2m_mean'] etc.
+        
+        while idx >= 0 and count < 30:
+            try:
+                t = daily['temperature_2m_mean'][idx]
+                h = daily['relative_humidity_2m_mean'][idx]
+                w = daily['wind_speed_10m_max'][idx]
+                p = daily['surface_pressure_mean'][idx]
+                
+                # Simple null check/imputation
+                if t is None: t = 25.0
+                if h is None: h = 50.0
+                if w is None: w = 10.0
+                if p is None: p = 1000.0
+                
+                input_data.insert(0, [t, h, w, p])
+            except IndexError:
+                pass
+            idx -= 1
+            count += 1
+            
+        # Pad if short (rare)
+        while len(input_data) < 30 and len(input_data) > 0:
+            input_data.insert(0, input_data[0])
+            
+        if not input_data:
+             raise ValueError("Could not construct input vector from API data.")
+
+        # 4. Scale & Predict
+        input_arr = np.array(input_data)
+        
+        # transform expects 2D array
+        if weather_scaler:
+            input_scaled = weather_scaler.transform(input_arr)
+        else:
+             # Just cast if no scaler (should not happen if model is loaded)
+             input_scaled = input_arr
+
+        input_seq = input_scaled.reshape(1, 30, 4)
+        
+        # Prediction (Shape: 1 x 21 -> 7 days * 3 feats??)
+        # Verify model output shape. User code assumes 1x21 or something that reshapes to 7x3
+        # The user said: "Prediction (Shape: 1 x 21)" and "Reshape (7 days x 3 features)"
+        pred_scaled = gru_model.predict(input_seq)
+        
+        # Reshape (7 days x 3 features)
+        pred_reshaped = pred_scaled.reshape(7, 3)
+        
+        # Add dummy Pressure column for Inverse Transform
+        last_pressure = input_scaled[-1, 3]
+        dummy_col = np.full((7, 1), last_pressure)
+        pred_full = np.hstack([pred_reshaped, dummy_col])
+        
+        # Inverse Transform to get real numbers
+        if weather_scaler:
+            forecast_values = weather_scaler.inverse_transform(pred_full)
+        else:
+            forecast_values = pred_full
+        
+        # 5. Format Output
+        results = []
+        current_day = datetime.now()
+        
+        for i in range(7):
+            next_day = current_day + timedelta(days=i+1)
+            
+            # Predict Condition Text (using scaled values)
+            # The classifier expects input ?? User code:
+            # clf_input = np.array([[ pred_reshaped[i][0], pred_reshaped[i][1], pred_reshaped[i][2], last_pressure ]])
+            clf_input = np.array([[ 
+                pred_reshaped[i][0], 
+                pred_reshaped[i][1], 
+                pred_reshaped[i][2], 
+                last_pressure 
+            ]])
+            
+            condition = "Unknown"
+            if condition_clf:
+                try:
+                    condition = condition_clf.predict(clf_input)[0]
+                except Exception as e:
+                    print(f"Condition prediction error: {e}")
+            
+            results.append({
+                "date": next_day.strftime("%Y-%m-%d"),
+                "avg_temp": round(float(forecast_values[i][0]), 1),
+                "avg_humidity": round(float(forecast_values[i][1]), 1),
+                "wind_speed": round(float(forecast_values[i][2]), 1),
+                "weather_condition": condition
+            })
+
+        return jsonify({"city": city_name, "forecast": results})
+
+    except Exception as e:
+        print(f"Forecast Error: {e}")
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
 
 if __name__ == '__main__':
     # In debug mode, Flask runs a reloader that starts the app twice.
