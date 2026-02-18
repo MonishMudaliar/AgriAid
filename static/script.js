@@ -274,19 +274,41 @@ function toggleChatbot() {
 
 function handleChatbotKeyPress(event) {
     if (event.key === 'Enter') {
-        const input = event.target;
-        const message = input.value.trim();
+        sendChatMessage();
+    }
+}
 
-        if (message) {
-            addUserMessage(message);
-            input.value = '';
+async function sendChatMessage() {
+    const input = document.getElementById('chatbot-input');
+    const message = input.value.trim();
+    if (!message) return;
 
-            // Simulate bot response
-            setTimeout(() => {
-                const botResponse = getBotResponse(message);
-                addBotMessage(botResponse);
-            }, 1000);
+    // Show user message and clear input
+    addUserMessage(message);
+    input.value = '';
+
+    // Show typing indicator
+    const typingId = addTypingIndicator();
+
+    try {
+        const response = await fetch('/api/chatbot', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: message })
+        });
+
+        const data = await response.json();
+        removeTypingIndicator(typingId);
+
+        if (data.response) {
+            addBotMessage(data.response);
+        } else {
+            addBotMessage("Sorry, I couldn't process your question. Please try again.");
         }
+    } catch (error) {
+        removeTypingIndicator(typingId);
+        console.error('Chatbot error:', error);
+        addBotMessage("I'm having trouble connecting right now. Please try again in a moment.");
     }
 }
 
@@ -308,22 +330,21 @@ function addBotMessage(message) {
     messagesDiv.scrollTop = messagesDiv.scrollHeight;
 }
 
-function getBotResponse(message) {
-    const lowerMessage = message.toLowerCase();
+function addTypingIndicator() {
+    const messagesDiv = document.getElementById('chatbot-messages');
+    const typingDiv = document.createElement('div');
+    const typingId = 'typing-' + Date.now();
+    typingDiv.id = typingId;
+    typingDiv.className = 'message bot-message typing-indicator';
+    typingDiv.innerHTML = '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+    messagesDiv.appendChild(typingDiv);
+    messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    return typingId;
+}
 
-    if (lowerMessage.includes('hello') || lowerMessage.includes('hi')) {
-        return "Hello! I'm your agricultural assistant. How can I help you today?";
-    } else if (lowerMessage.includes('crop') || lowerMessage.includes('recommend')) {
-        return "I can help you with crop recommendations! Just provide your soil parameters (N, P, K, pH, rainfall) and I'll suggest the best crops.";
-    } else if (lowerMessage.includes('weather')) {
-        return "I can provide weather forecasts to help you plan your farming activities. Check the weather page for detailed forecasts.";
-    } else if (lowerMessage.includes('market') || lowerMessage.includes('price')) {
-        return "I can show you current market trends and prices for various crops. Visit the market trends page for the latest information.";
-    } else if (lowerMessage.includes('sell') || lowerMessage.includes('buy')) {
-        return "You can buy and sell products on our marketplace! Just go to the e-commerce page and add your products or browse available items.";
-    } else {
-        return "I'm here to help with your farming needs! You can ask me about crops, weather, market trends, or how to sell your products.";
-    }
+function removeTypingIndicator(typingId) {
+    const el = document.getElementById(typingId);
+    if (el) el.remove();
 }
 
 // Initialize page

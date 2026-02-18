@@ -3,7 +3,11 @@ from flask_cors import CORS
 import requests
 import json
 import os
+import warnings
+os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'  # Suppress TF info/warning logs
+warnings.filterwarnings('ignore', category=UserWarning)  # Suppress sklearn version warnings
 import tensorflow as tf
+tf.get_logger().setLevel('ERROR')
 from datetime import datetime, timedelta
 import random
 import pandas as pd
@@ -20,6 +24,14 @@ import joblib
 import pickle
 import traceback
 from nakshatra import get_moon_nakshatra_and_crop
+try:
+    from chatbot_engine import get_rag_response, create_vector_db
+    CHATBOT_AVAILABLE = True
+except ImportError as e:
+    print(f"⚠️ Chatbot engine not available: {e}")
+    CHATBOT_AVAILABLE = False
+    def get_rag_response(msg): return "Chatbot is not available. Missing dependencies."
+    def create_vector_db(): return False
 
 
 app = Flask(__name__)
@@ -111,10 +123,32 @@ city_list = []
 CITY_COORDINATES = {
     "Ahmednagar": {"lat": 19.09, "lon": 74.74},
     "Akola": {"lat": 20.70, "lon": 77.00},
+    "Amravati": {"lat": 20.93, "lon": 77.75},
+    "Aurangabad": {"lat": 19.88, "lon": 75.34},
+    "Belapur": {"lat": 19.06, "lon": 73.04},
+    "Bhiwandi": {"lat": 19.30, "lon": 73.05},
+    "Boisar": {"lat": 19.80, "lon": 72.76},
+    "Chandrapur": {"lat": 19.95, "lon": 79.30},
+    "Dhule": {"lat": 20.90, "lon": 74.77},
+    "Jalgaon": {"lat": 21.01, "lon": 75.57},
+    "Jalna": {"lat": 19.84, "lon": 75.88},
+    "Kalyan": {"lat": 19.24, "lon": 73.13},
+    "Kolhapur": {"lat": 16.70, "lon": 74.24},
+    "Latur": {"lat": 18.40, "lon": 76.57},
+    "Mahad": {"lat": 18.08, "lon": 73.41},
+    "Malegaon": {"lat": 20.55, "lon": 74.53},
     "Mumbai": {"lat": 19.07, "lon": 72.87},
-    "Pune": {"lat": 18.52, "lon": 73.85},
     "Nagpur": {"lat": 21.14, "lon": 79.08},
+    "Nanded": {"lat": 19.16, "lon": 77.30},
     "Nashik": {"lat": 19.99, "lon": 73.78},
+    "Navi Mumbai": {"lat": 19.03, "lon": 73.02},
+    "Parbhani": {"lat": 19.27, "lon": 76.77},
+    "Pune": {"lat": 18.52, "lon": 73.85},
+    "Sangli": {"lat": 16.85, "lon": 74.56},
+    "Solapur": {"lat": 17.66, "lon": 75.91},
+    "Thane": {"lat": 19.22, "lon": 72.97},
+    "Ulhasnagar": {"lat": 19.22, "lon": 73.16},
+    "Virar": {"lat": 19.47, "lon": 72.81},
     # Default fallback
     "Default": {"lat": 19.07, "lon": 72.87}
 }
@@ -415,7 +449,7 @@ def load_weather_model():
         if model_file:
             try:
                 import tensorflow as tf
-                from keras.engine.input_layer import InputLayer
+                from tensorflow.keras.layers import InputLayer
                 import copy
                 
                 # Monkey patch InputLayer.from_config to handle batch_shape compatibility
@@ -583,7 +617,7 @@ def generate_weather_forecast(history_df: pd.DataFrame, days=7):
     base_humidity = float(latest_row.get("humidity", 65))
     base_rain = float(latest_row.get("rainfall", 10))
     
-    if weather_model is None or weather_scaler is None:
+    if gru_model is None or weather_scaler is None:
         return _fallback_weather_forecast(base_temp=base_temp, base_humidity=base_humidity, base_rain=base_rain, days=days)
     
     try:
@@ -599,7 +633,7 @@ def generate_weather_forecast(history_df: pd.DataFrame, days=7):
         
         for i in range(days):
             model_input = seq.reshape(1, weather_sequence_length, len(WEATHER_FEATURES))
-            pred_scaled = weather_model.predict(model_input, verbose=0)
+            pred_scaled = gru_model.predict(model_input, verbose=0)
             
             # Handle (1, timesteps, features) or (1, features)
             if pred_scaled.ndim == 3:
@@ -631,36 +665,94 @@ def generate_weather_forecast(history_df: pd.DataFrame, days=7):
 # ---------------------------------------------------------
 # INITIALIZATION FUNCTION
 # ---------------------------------------------------------
+
 def load_weather_system():
     global gru_model, condition_clf, weather_scaler, city_list
-    try:
-        # Load the files generated from Colab
-        # Note: weather_gru.keras expected to be in root
-        if os.path.exists('weather_gru.keras'):
-            gru_model = load_model('weather_gru.keras')
-            print("✅ GRU Weather Model Loaded properly.")
-        else:
-             print("⚠️ weather_gru.keras not found in root.")
+    import tempfile, shutil
 
+    # --- 1. Load GRU Model ---
+    try:
+        if os.path.exists('weather_gru.keras'):
+            import zipfile, h5py
+            from tensorflow.keras.models import Sequential as SeqModel
+            from tensorflow.keras.layers import InputLayer, GRU, Dense
+
+            # Rebuild architecture (matches the Keras 3.x config exactly)
+            model = SeqModel([
+                InputLayer(input_shape=(30, 4)),
+                GRU(64, name='gru_1'),
+                Dense(32, activation='relu', name='dense_2'),
+                Dense(21, activation='linear', name='dense_3'),
+            ])
+
+            # Extract weights to a unique temp directory to avoid conflicts
+            tmp_dir = tempfile.mkdtemp(prefix='agriaid_')
+            try:
+                with zipfile.ZipFile('weather_gru.keras', 'r') as z:
+                    z.extract('model.weights.h5', tmp_dir)
+                
+                weights_path = os.path.join(tmp_dir, 'model.weights.h5')
+                with h5py.File(weights_path, 'r') as hf:
+                    weights = [
+                        np.array(hf['layers/gru/cell/vars/0']),
+                        np.array(hf['layers/gru/cell/vars/1']),
+                        np.array(hf['layers/gru/cell/vars/2']),
+                        np.array(hf['layers/dense/vars/0']),
+                        np.array(hf['layers/dense/vars/1']),
+                        np.array(hf['layers/dense_1/vars/0']),
+                        np.array(hf['layers/dense_1/vars/1']),
+                    ]
+                model.set_weights(weights)
+                gru_model = model
+                print("✅ GRU Weather Model loaded.")
+            finally:
+                shutil.rmtree(tmp_dir, ignore_errors=True)
+        else:
+            print("⚠️ weather_gru.keras not found.")
+    except Exception as e:
+        print(f"⚠️ GRU model failed to load: {e}")
+        traceback.print_exc()
+
+    # --- 2. Load Condition Classifier ---
+    try:
         if os.path.exists('condition_classifier.pkl'):
-            condition_clf = joblib.load('condition_classifier.pkl')
+            import warnings
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", category=UserWarning)
+                condition_clf = joblib.load('condition_classifier.pkl')
+            print("✅ Condition classifier loaded.")
         else:
             print("⚠️ condition_classifier.pkl not found.")
+    except Exception as e:
+        print(f"⚠️ Condition classifier failed: {e}")
 
+    # --- 3. Load Weather Scaler ---
+    try:
         if os.path.exists('weather_scaler.pkl'):
             weather_scaler = joblib.load('weather_scaler.pkl')
+            print("✅ Weather scaler loaded.")
         else:
-            print("⚠️ weather_scaler.pkl (joblib) not found.")
+            print("⚠️ weather_scaler.pkl not found.")
+    except Exception as e:
+        print(f"⚠️ Weather scaler failed: {e}")
 
+    # --- 4. Load City List ---
+    try:
         if os.path.exists('city_list.pkl'):
             city_list = joblib.load('city_list.pkl')
+            print(f"✅ City list loaded ({len(city_list)} cities).")
         else:
             print("⚠️ city_list.pkl not found.")
-
-        print("✅ Weather System Loaded: GRU, Classifier, and Cities.")
     except Exception as e:
-        print(f"⚠️ Error loading weather system: {e}")
-        print("Make sure weather_models.zip is unzipped in the project root.")
+        print(f"⚠️ City list failed: {e}")
+
+    # Summary
+    loaded = []
+    if gru_model: loaded.append("GRU")
+    if condition_clf: loaded.append("Classifier")
+    if weather_scaler: loaded.append("Scaler")
+    if city_list: loaded.append(f"Cities({len(city_list)})")
+    print(f"Weather system status: {', '.join(loaded) if loaded else 'Nothing loaded'}")
 
 # Initialize models when app starts
 def initialize():
@@ -669,8 +761,13 @@ def initialize():
         return
     train_models()
     load_fertilizer_models()
-    load_weather_model()
-    load_weather_system() # New weather system
+    load_weather_system()
+    # Build chatbot vector store if it doesn't exist
+    if CHATBOT_AVAILABLE and not os.path.exists('vectorstore/db_faiss'):
+        try:
+            create_vector_db()
+        except Exception as e:
+            print(f"⚠️ Vector store init failed: {e}")
     initialized = True
 
 # Flask 3.x removed some lifecycle hooks; we'll initialize in __main__ with a guard
@@ -887,7 +984,7 @@ def weather_prediction():
             "location": {"lat": lat, "lon": lon},
             "current_weather": current,
             "predictions": predictions,
-            "model_status": "ready" if weather_model is not None and weather_scaler is not None else "fallback"
+            "model_status": "ready" if gru_model is not None and weather_scaler is not None else "fallback"
         })
     except Exception as e:
         print(f"Error in weather prediction endpoint: {e}")
@@ -917,29 +1014,21 @@ def products_endpoint():
 
 @app.route('/api/chatbot', methods=['POST'])
 def chatbot():
-    data = request.json
-    message = data.get('message', '').lower()
-    
-    responses = {
-        'hello': "Hello! I'm your agricultural assistant. How can I help you today?",
-        'crop': "I can help you with crop recommendations! Just provide your soil parameters (N, P, K, pH, rainfall) and I'll suggest the best crops.",
-        'weather': "I can provide weather forecasts to help you plan your farming activities. Check the weather page for detailed forecasts.",
-        'market': "I can show you current market trends and prices for various crops. Visit the market trends page for the latest information.",
-        'sell': "You can sell your products on our marketplace! Just go to the e-commerce page and add your products.",
-        'fertilizer': "For fertilizer recommendations, I need your soil test results (N, P, K levels). I can then suggest the best fertilizers for your crops.",
-        'soil': "Soil health is crucial! I can analyze your soil parameters (pH, N, P, K) and recommend suitable crops and fertilizers.",
-        'help': "I can help with: crop recommendations, weather forecasts, market trends, selling products, and general farming advice. What do you need?"
-    }
-    
-    # Find the best matching response
-    response = "I'm here to help with your farming needs! You can ask me about crops, weather, market trends, or how to sell your products."
-    
-    for key, value in responses.items():
-        if key in message:
-            response = value
-            break
-    
-    return jsonify({"response": response})
+    try:
+        data = request.json
+        message = data.get('message', '')
+        
+        if not message:
+            return jsonify({"response": "Please ask a question."})
+            
+        # Get AI response using RAG
+        ai_response = get_rag_response(message)
+        
+        return jsonify({"response": ai_response})
+        
+    except Exception as e:
+        print(f"Chatbot Error: {e}")
+        return jsonify({"response": "I'm having trouble connecting to my knowledge base right now. Please try again later."}), 500
 
 @app.route('/nakshatra', methods=['POST'])
 def nakshatra_endpoint():
@@ -1552,14 +1641,13 @@ def predict_weather():
         for i in range(7):
             next_day = current_day + timedelta(days=i+1)
             
-            # Predict Condition Text (using scaled values)
-            # The classifier expects input ?? User code:
-            # clf_input = np.array([[ pred_reshaped[i][0], pred_reshaped[i][1], pred_reshaped[i][2], last_pressure ]])
+            # Predict Condition Text using unscaled/real forecast values
+            # The classifier was trained on real weather values (temp, humidity, wind, pressure)
             clf_input = np.array([[ 
-                pred_reshaped[i][0], 
-                pred_reshaped[i][1], 
-                pred_reshaped[i][2], 
-                last_pressure 
+                forecast_values[i][0],   # temperature
+                forecast_values[i][1],   # humidity
+                forecast_values[i][2],   # wind speed
+                forecast_values[i][3]    # pressure (from inverse transform)
             ]])
             
             condition = "Unknown"
