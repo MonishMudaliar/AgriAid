@@ -82,18 +82,19 @@ def get_rag_response(user_message):
         docs = db.similarity_search(user_message, k=3)
         context = "\n".join([doc.page_content for doc in docs])
 
-        # Initialize Gemini LLM (Try 2.0-flash first -> Fallback to 2.0-flash-lite)
+        # Initialize Gemini LLM (Try 2.5-flash-lite first -> Fallback to 2.0-flash-lite)
         try:
             llm = ChatGoogleGenerativeAI(
-                model="gemini-2.0-flash",
+                model="gemini-2.5-flash-lite",
                 temperature=0.3,
                 google_api_key=GEMINI_API_KEY
             )
             # Prompt template
             prompt_template = """
 You are an expert agricultural assistant for the AgriAid+ platform.
-Answer the user's question based ONLY on the following context.
-If the answer is not in the context, say "I don't have information on that in my current database."
+Answer the user's question using the provided context as a primary source.
+However, if the answer is NOT in the context, use your own general agricultural knowledge to answer helpfully.
+DO NOT say "I don't have information on that". Instead, provide the best possible answer you can.
 
 CRITICAL INSTRUCTION: You MUST detect the language the user is speaking in, and reply in the EXACT SAME LANGUAGE.
 For example, if the user asks in Hindi, reply in Hindi. If in Marathi, reply in Marathi. If in English, reply in English.
@@ -115,16 +116,23 @@ Answer:
         except Exception as e:
             error_str = str(e)
             if "NOT_FOUND" in error_str or "404" in error_str or "400" in error_str or "INVALID_ARGUMENT" in error_str or "RESOURCE_EXHAUSTED" in error_str or "429" in error_str:
-                print(f"⚠️ gemini-2.0-flash failed ({error_str[:100]}...), falling back to gemini-2.0-flash-lite...")
-                # Fallback to gemini-2.0-flash-lite
-                llm = ChatGoogleGenerativeAI(
-                    model="gemini-2.0-flash-lite",
-                    temperature=0.3,
-                    google_api_key=GEMINI_API_KEY
-                )
-                chain = prompt | llm
-                response = chain.invoke({"context": context, "question": user_message})
-                return response.content
+                print(f"⚠️ gemini-2.5-flash-lite failed ({error_str[:100]}...), falling back to gemini-2.0-flash-lite...")
+                try:
+                    # Fallback to gemini-2.0-flash-lite
+                    llm = ChatGoogleGenerativeAI(
+                        model="gemini-2.0-flash-lite",
+                        temperature=0.3,
+                        google_api_key=GEMINI_API_KEY
+                    )
+                    chain = prompt | llm
+                    response = chain.invoke({"context": context, "question": user_message})
+                    return response.content
+                except Exception as fallback_error:
+                    print(f"❌ Fallback also failed: {fallback_error}")
+                    # Return a friendly message instead of crashing
+                    if "429" in str(fallback_error) or "RESOURCE_EXHAUSTED" in str(fallback_error):
+                        return "⚠️ I'm currently receiving too many requests (Google API Quota Exceeded). Please wait about 30-60 seconds and try again."
+                    return "I'm having trouble connecting to the AI right now. Please try again later."
             else:
                 raise e
 
