@@ -1,21 +1,19 @@
 /* Signup Page Styles - Glass Morphism Design */
 
+/* ============================= */
+/* 🌿 AGRIAID+ GLASS THEME VARS */
+/* ============================= */
 :root {
-    --color-primary: hsl(142, 76%, 36%);
-    --color-secondary: hsl(142, 71%, 45%);
-    --color-accent: hsl(142, 76%, 36%);
-    --color-destructive: hsl(0, 84%, 60%);
-    --color-chart-1: hsl(142, 76%, 36%);
-    --color-chart-3: hsl(142, 71%, 45%);
-    --color-chart-4: hsl(142, 76%, 36%);
-    --color-chart-5: hsl(142, 71%, 45%);
-    --background: hsl(222, 47%, 11%);
-    --foreground: hsl(210, 40%, 98%);
-    --card: hsl(222, 47%, 11%);
-    --card-foreground: hsl(210, 40%, 98%);
-    --border: hsl(217, 33%, 17%);
-    --muted-foreground: hsl(215, 16%, 47%);
+    --glass-bg: rgba(22, 58, 42, 0.65);
+    --glass-border: rgba(110, 231, 183, 0.25);
+
+    --accent-green: #3cb371;
+    --accent-light: #6ee7b7;
+
+    --text-main: #e6f4ea;
+    --text-muted: #9fbfb0;
 }
+
 
 * {
     margin: 0;
@@ -173,6 +171,18 @@ input:-webkit-autofill:active {
     opacity: 0.6;
 }
 
+/* ============================= */
+/* 🌿 AGRIAID+ FORM CARD STYLE */
+/* ============================= */
+.form-fieldset {
+    background: var(--glass-bg);
+    backdrop-filter: blur(18px);
+    border: 1px solid var(--glass-border);
+    border-radius: 18px;
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.45);
+}
+
+
 /* Auth Steps */
 .auth-step {
     display: none;
@@ -234,6 +244,19 @@ input:-webkit-autofill:active {
     font-weight: 500;
     color: var(--muted-foreground);
     text-align: center;
+}
+
+/* ============================= */
+/* 🌿 AGRIAID+ TEXT COLORS */
+/* ============================= */
+.step-title,
+.brand-name {
+    color: var(--accent-light);
+}
+
+.step-subtitle,
+.password-hint {
+    color: var(--text-muted);
 }
 
 /* Social Buttons */
@@ -508,6 +531,28 @@ input:-webkit-autofill:active {
 }
 
 /* Glass Input */
+
+/* ============================= */
+/* 🌿 AGRIAID+ INPUT COLORS */
+/* ============================= */
+.glass-input {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--glass-border);
+}
+
+.glass-input input {
+    background: transparent;
+    color: var(--text-main);
+}
+
+.glass-input input::placeholder {
+    color: var(--text-muted);
+}
+
+.glass-input:focus-within {
+    border-color: var(--accent-green);
+}
+
 .glass-input-wrap {
     position: relative;
     z-index: 2;

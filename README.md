@@ -11,6 +11,14 @@ A comprehensive agricultural platform built with Python (Flask) backend and vani
 
 ### 🌱 Crop & Fertilizer Recommendation
 - **Advanced Soil Analysis**: Input N, P, K levels, pH, and rainfall for precise recommendations
+
+> 💾 **Database Setup**
+> After running the Flask server you can initialize the MongoDB collections with:
+> ```bash
+> python init_db.py      # creates collections & indexes
+> python seed_db.py      # (optional) insert sample records for testing
+> ```
+> The `db-status` endpoint (`GET /api/db-status`) returns collection names/counts and is logged to the browser console on each page load.
 - **Machine Learning Models**: XGBoost and LightGBM algorithms trained on real agricultural data
 - **Real Data**: Uses actual crop dataset (combined_crop_data.csv) for accurate predictions
 - **Model Selection**: Choose between XGBoost (95.2% accuracy) or LightGBM (94.8% accuracy)
@@ -157,9 +165,18 @@ The ML models will automatically train on this data to provide accurate crop rec
 - `GET /api/market-trends`
 - Output: current market prices and trends
 
-### E-commerce
-- `GET /api/products` - List all products
-- `POST /api/products` - Add new product
+### E-commerce Marketplace (via `marketplace` blueprint)
+- `GET /api/marketplace/list` - List all products stored in MongoDB
+- `POST /api/marketplace/add` - Add new product (JSON body with category, mode, name, price, quantity, description, username, role)
+- `PUT /api/marketplace/update/<product_id>` - Update existing product (must be owner or admin)
+- `DELETE /api/marketplace/delete/<product_id>` - Delete a product (owner/admin required)
+- `GET /api/marketplace/my-list?username=<user>` - Get listings created by a specific user
+- `POST /api/marketplace/order` - Place an order (requires product_id, username, quantity)
+- `GET /api/db-status` - (debug) returns document counts for each collection
+
+### Legacy Products endpoints (in-memory)
+- `GET /api/products` - List all products (static fallback)
+- `POST /api/products` - Add new product (static fallback)
 
 ### Chatbot
 - `POST /api/chatbot`

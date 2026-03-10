@@ -24,6 +24,7 @@ import joblib
 import pickle
 import traceback
 from nakshatra import get_moon_nakshatra_and_crop
+from market_trend import get_market_trend_summary
 try:
     from chatbot_engine import get_rag_response, create_vector_db
     CHATBOT_AVAILABLE = True
@@ -32,9 +33,16 @@ except ImportError as e:
     CHATBOT_AVAILABLE = False
     def get_rag_response(msg): return "Chatbot is not available. Missing dependencies."
     def create_vector_db(): return False
-
+from database.mongo import mongo
+from routes.user_routes import user_bp
+from routes.admin_routes import admin_bp
+from routes.ecommerce_routes import ecommerce_bp
+from routes.marketplace_routes import marketplace_bp
+from market_trend import get_market_trend_summary
 
 app = Flask(__name__)
+app.config["MONGO_URI"] = "mongodb://127.0.0.1:27017/agriaidplus"
+mongo.init_app(app)
 CORS(app)
 
 @app.route('/')
@@ -56,6 +64,18 @@ def market():
 @app.route('/ecom')
 def ecom():
     return send_from_directory('static', 'ecom.html')
+
+@app.route('/organisations')
+def organisations():
+    return send_from_directory('static', 'organisations.html')
+
+@app.route('/dashboard')
+def dashboard():
+    return send_from_directory('static', 'dashboard.html')
+
+@app.route('/dashboard.js')
+def dashboard_script():
+    return send_from_directory('static', 'dashboard.js')
 
 @app.route('/nakshatra-page')
 def nakshatra_page():
@@ -889,8 +909,77 @@ market_trends = [
     {"crop": "Potato", "price": 1200, "trend": "Rising", "demand": "High"},
     {"crop": "Tomato", "price": 2800, "trend": "Rising", "demand": "High"},
     {"crop": "Cotton", "price": 5500, "trend": "Stable", "demand": "Medium"},
-    {"crop": "Pulses", "price": 8500, "trend": "Falling", "demand": "Low"}
 ]
+
+@app.route('/api/market-trend', methods=['POST'])
+def market_trend_api():
+    """
+    Return yearly price trend and summary for a specific crop and city.
+    Expects JSON: { "crop": "Onion" | "Potato", "city": "<one of allowed cities>" }
+    """
+    try:
+        data = request.get_json(silent=True) or {}
+        crop = (data.get("crop") or "").strip()
+        city = (data.get("city") or "").strip()
+
+        if not crop or not city:
+            return jsonify({
+                "error": "Missing required fields",
+                "message": "Both 'crop' and 'city' are required.",
+            }), 400
+
+        # Restrict to supported crops and cities as per requirement
+        allowed_crops = {"onion", "potato"}
+        allowed_cities = {"mumbai", "pune", "nashik", "kolhapur", "satara"}
+
+        if crop.lower() not in allowed_crops:
+            return jsonify({
+                "error": "Invalid crop",
+                "message": "Crop must be either 'Onion' or 'Potato'.",
+            }), 400
+
+        if city.lower() not in allowed_cities:
+            return jsonify({
+                "error": "Invalid city",
+                "message": "City must be one of: Mumbai, Pune, Nashik, Kolhapur, Satara.",
+            }), 400
+
+        trend = get_market_trend_summary(crop, city)
+        if not trend.get("has_data"):
+            return jsonify({
+                "status": "no_data",
+                "message": trend.get("message", "No data available."),
+            }), 200
+
+        return jsonify({
+            "status": "success",
+            "trend": trend,
+            "generated_at": datetime.utcnow().isoformat() + "Z",
+        })
+    except FileNotFoundError as e:
+        return jsonify({
+            "error": "Dataset not found",
+            "message": str(e),
+        }), 500
+    except Exception as e:
+        print(f"Error in market_trend_api: {e}")
+        traceback.print_exc()
+        return jsonify({
+            "error": "Error processing request",
+            "message": str(e),
+        }), 500
+
+
+@app.route('/api/db-status', methods=['GET'])
+def db_status():
+    """Return collection names with document counts for debugging/testing."""
+    try:
+        cols = mongo.db.list_collection_names()
+        counts = {c: mongo.db[c].count_documents({}) for c in cols}
+        return jsonify({"collections": counts})
+    except Exception as ex:
+        return jsonify({"error": str(ex)}), 500
+
 
 products = [
     {"name": "Fresh Tomatoes", "price": 45, "seller": "Farmer John", "quantity": "50kg", "location": "Punjab"},
@@ -1671,6 +1760,14 @@ def predict_weather():
         print(f"Forecast Error: {e}")
         traceback.print_exc()
         return jsonify({"error": str(e)}), 500
+
+# ===============================
+# Register MongoDB API Blueprints
+# ===============================
+app.register_blueprint(user_bp, url_prefix="/api/user")
+app.register_blueprint(admin_bp, url_prefix="/api/admin")
+app.register_blueprint(ecommerce_bp, url_prefix="/api/ecommerce")
+app.register_blueprint(marketplace_bp, url_prefix="/api/marketplace")
 
 if __name__ == '__main__':
     # In debug mode, Flask runs a reloader that starts the app twice.

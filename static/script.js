@@ -6,6 +6,95 @@ let currentPage = 'home';
 
 // Crop Recommendation - Event listener is now added in DOMContentLoaded
 
+// --- USER AUTHENTICATION & PROFILE UI ---
+function checkLoginState() {
+    const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true';
+    const username = localStorage.getItem('username');
+
+    if (isLoggedIn && username) {
+        updateNavForLoggedInUser(username);
+    }
+}
+
+function updateNavForLoggedInUser(username) {
+    const authLinks = document.querySelector('.auth-links');
+    if (authLinks) {
+        authLinks.style.display = 'none'; // Hide Login/Signup buttons
+
+        // Add "Organisations" & "Dashboard" links to Nav
+        const navLinks = document.querySelector('.nav-links');
+
+        // Add Dashboard Link
+        if (!document.getElementById('nav-dash-link')) {
+            const dashLink = document.createElement('a');
+            dashLink.href = "/dashboard";
+            dashLink.id = "nav-dash-link";
+            dashLink.innerHTML = "🏠 Dashboard";
+            navLinks.insertBefore(dashLink, navLinks.firstChild);
+        }
+
+        // Add Organisations Link
+        if (!document.getElementById('nav-org-link')) {
+            const orgLink = document.createElement('a');
+            orgLink.href = "/organisations";
+            orgLink.id = "nav-org-link";
+            orgLink.innerHTML = "🏢 Organisations";
+            // Insert after dashboard
+            const dashLink = document.getElementById('nav-dash-link');
+            if (dashLink && dashLink.nextSibling) {
+                navLinks.insertBefore(orgLink, dashLink.nextSibling);
+            } else {
+                navLinks.appendChild(orgLink);
+            }
+        }
+
+        // Create User Profile Section
+        const nav = document.querySelector('.nav');
+
+        // Check if profile section already exists to avoid duplicates
+        if (document.querySelector('.user-profile-section')) return;
+
+        const profileSection = document.createElement('div');
+        profileSection.className = 'user-profile-section';
+        profileSection.innerHTML = `
+            <div class="user-profile-info">
+                <span class="profile-icon">👤</span>
+                <span class="profile-name">${username}</span>
+            </div>
+            <button onclick="logout()" class="btn-logout">Logout 🚪</button>
+        `;
+
+        nav.appendChild(profileSection);
+
+        // Optional: Update Hero section if on Home Page
+        const heroContent = document.querySelector('.hero .container');
+        if (heroContent && !document.getElementById('hero-dash-btn')) {
+            const dashBtn = document.createElement('button');
+            dashBtn.id = 'hero-dash-btn';
+            dashBtn.className = 'btn';
+            dashBtn.style.marginTop = '20px';
+            dashBtn.style.maxWidth = '300px';
+            dashBtn.innerHTML = '🚀 Go to your Dashboard';
+            dashBtn.onclick = () => window.location.href = '/dashboard';
+
+            // Insert after the subtitle (paragraph)
+            const p = heroContent.querySelector('p');
+            if (p) {
+                p.insertAdjacentElement('afterend', dashBtn);
+            }
+        }
+    }
+}
+
+function logout() {
+    if (confirm("Are you sure you want to logout?")) {
+        localStorage.removeItem('isLoggedIn');
+        localStorage.removeItem('username');
+        localStorage.removeItem('role');
+        window.location.reload();
+    }
+}
+
 function displayCropResults(result) {
     const resultsDiv = document.getElementById('crop-results');
     resultsDiv.style.display = 'block';
@@ -153,6 +242,27 @@ async function fetchCityForecast(city) {
     }
 }
 
+// DB status helper (development visibility)
+async function fetchDbStatus() {
+    try {
+        const resp = await fetch('/api/db-status');
+        const data = await resp.json();
+        console.log('DB status:', data);
+        // optionally display at bottom of page
+        const footer = document.querySelector('footer');
+        if (footer && data && data.collections) {
+            const info = JSON.stringify(data.collections);
+            const div = document.createElement('div');
+            div.style.fontSize = '0.7rem';
+            div.style.color = '#aaa';
+            div.textContent = info;
+            footer.appendChild(div);
+        }
+    } catch (err) {
+        console.error('Failed to fetch DB status', err);
+    }
+}
+
 // Market functions
 async function fetchMarketData() {
     try {
@@ -212,6 +322,226 @@ function displayMarketData(data) {
     insightsGrid.innerHTML = insightsHTML;
 }
 
+let marketTrendChart = null;
+
+async function fetchSpecificMarketTrend(crop, city) {
+    const statusEl = document.getElementById('market-status');
+    const outputEl = document.getElementById('market-trend-output');
+    const titleEl = document.getElementById('market-trend-title');
+    const summaryEl = document.getElementById('market-trend-summary');
+
+    if (statusEl) {
+        statusEl.style.color = '#7f8c8d';
+        statusEl.textContent = 'Loading trend from market dataset...';
+    }
+
+    try {
+        const response = await fetch('/api/market-trend', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ crop, city })
+        });
+        const contentType = response.headers.get('content-type') || '';
+        let data;
+        if (contentType.includes('application/json')) {
+            data = await response.json();
+        } else {
+            const text = await response.text();
+            throw new Error('Server returned non-JSON response. Please check if the backend is running and the API route exists.');
+        }
+
+        if (!response.ok) {
+            const msg = data && data.message ? data.message : 'Something went wrong';
+            throw new Error(msg);
+        }
+
+        if (data.status === 'no_data') {
+            if (statusEl) {
+                statusEl.style.color = '#e74c3c';
+                statusEl.textContent = data.message || 'No data found for this selection.';
+            }
+            if (outputEl) outputEl.style.display = 'none';
+            return;
+        }
+
+        const trend = data.trend;
+        if (!trend || !trend.has_data) {
+            if (statusEl) {
+                statusEl.style.color = '#e74c3c';
+                statusEl.textContent = 'No data found for this selection.';
+            }
+            if (outputEl) outputEl.style.display = 'none';
+            return;
+        }
+
+        if (titleEl) {
+            titleEl.textContent = `${trend.crop} price trend in ${trend.city} (2020–2025)`;
+        }
+
+        // Render chart
+        const ctx = document.getElementById('market-trend-chart').getContext('2d');
+        if (marketTrendChart) {
+            marketTrendChart.destroy();
+        }
+
+        marketTrendChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: trend.years,
+                datasets: [
+                    {
+                        label: 'Min Price',
+                        data: trend.min_prices,
+                        borderColor: '#3498db',
+                        backgroundColor: 'rgba(52, 152, 219, 0.1)',
+                        borderDash: [4, 4],
+                        tension: 0.2
+                    },
+                    {
+                        label: 'Modal Price',
+                        data: trend.modal_prices,
+                        borderColor: '#2ecc71',
+                        backgroundColor: 'rgba(46, 204, 113, 0.15)',
+                        borderWidth: 3,
+                        tension: 0.3
+                    },
+                    {
+                        label: 'Max Price',
+                        data: trend.max_prices,
+                        borderColor: '#e67e22',
+                        backgroundColor: 'rgba(230, 126, 34, 0.1)',
+                        borderDash: [4, 4],
+                        tension: 0.2
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        labels: {
+                            color: '#ecf0f1'
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: { color: '#bdc3c7' },
+                        grid: { color: 'rgba(255, 255, 255, 0.05)' }
+                    },
+                    y: {
+                        ticks: {
+                            color: '#bdc3c7',
+                            callback: value => `₹${value}`
+                        },
+                        grid: { color: 'rgba(255, 255, 255, 0.05)' }
+                    }
+                }
+            }
+        });
+
+        // Summary cards
+        if (summaryEl) {
+            summaryEl.innerHTML = `
+                <div style="background: rgba(26, 26, 26, 0.9); border-radius: 14px; padding: 18px; border: 1px solid rgba(74, 124, 89, 0.5);">
+                    <h4 style="margin-bottom: 8px;">Average Sale Price</h4>
+                    <p style="font-size: 1.4rem;"><strong>₹${trend.avg_sale_price.toFixed(0)}</strong> / quintal</p>
+                    <p style="color: #7f8c8d; font-size: 0.9rem;">Based on modal prices across years.</p>
+                </div>
+                <div style="background: rgba(26, 26, 26, 0.9); border-radius: 14px; padding: 18px; border: 1px solid rgba(74, 124, 89, 0.5);">
+                    <h4 style="margin-bottom: 8px;">Price Range (2020–2025)</h4>
+                    <p>Min: <strong>₹${trend.min_price.toFixed(0)}</strong> / quintal</p>
+                    <p>Max: <strong>₹${trend.max_price.toFixed(0)}</strong> / quintal</p>
+                    <p style="color: #7f8c8d; font-size: 0.9rem;">Average spread: ₹${trend.avg_spread.toFixed(0)} (${trend.volatility} volatility)</p>
+                </div>
+                <div style="background: rgba(26, 26, 26, 0.9); border-radius: 14px; padding: 18px; border: 1px solid rgba(74, 124, 89, 0.5);">
+                    <h4 style="margin-bottom: 8px;">Market Status</h4>
+                    <p style="font-size: 1.2rem;">
+                        <span style="margin-right: 6px;">${trend.status_icon}</span>
+                        <strong>${trend.market_status}</strong>
+                    </p>
+                    <p style="color: #7f8c8d; font-size: 0.9rem;">Comparison of first vs last year modal price.</p>
+                </div>
+            `;
+        }
+
+        if (statusEl) {
+            statusEl.style.color = '#2ecc71';
+            statusEl.textContent = 'Trend loaded successfully.';
+        }
+        if (outputEl) {
+            outputEl.style.display = 'block';
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        if (statusEl) {
+            statusEl.style.color = '#e74c3c';
+            statusEl.textContent = error.message || 'Error loading market trend';
+        }
+        const outputEl = document.getElementById('market-trend-output');
+        if (outputEl) outputEl.style.display = 'none';
+    }
+}
+
+// Organizations page functions
+async function fetchOrganizations() {
+    const orgGrid = document.getElementById('org-grid');
+    if (!orgGrid) return;
+
+    try {
+        const response = await fetch('/api/admin/list');
+        const organizations = await response.json();
+        displayOrganizations(organizations);
+    } catch (error) {
+        console.error('Error fetching organizations:', error);
+        orgGrid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; color: #e74c3c; padding: 40px;">Error loading organizations. Please try again.</div>';
+    }
+}
+
+function displayOrganizations(organizations) {
+    const orgGrid = document.getElementById('org-grid');
+    if (!orgGrid) return;
+
+    if (!organizations || organizations.length === 0) {
+        orgGrid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; color: #666; padding: 40px;"><p style="font-size: 1.1rem; margin-bottom: 10px;">📋 No organizations registered yet</p><p style="opacity: 0.7;">Check back soon to discover agricultural partners and organizations!</p></div>';
+        return;
+    }
+
+    let html = '';
+    organizations.forEach((org, idx) => {
+        const icon = ['🏢', '🌾', '🚜', '🏭'][idx % 4];
+        html += `
+            <div class="org-card">
+                <span class="org-icon">${icon}</span>
+                <div class="org-name">${org.name || 'N/A'}</div>
+                <div class="org-detail">
+                    <span>📧 ${org.email || 'N/A'}</span>
+                </div>
+                <div class="org-detail">
+                    <span>👤 ${org.username || 'N/A'}</span>
+                </div>
+                ${org.contact_number ? `
+                <div class="org-detail">
+                    <span>📱 ${org.contact_number}</span>
+                </div>
+                ` : ''}
+                ${org.address ? `
+                <div class="org-detail">
+                    <span>📍 ${org.address}</span>
+                </div>
+                ` : ''}
+                ${org.pincode ? `
+                <div class="org-detail">
+                    <span>🔖 ${org.pincode}</span>
+                </div>
+                ` : ''}
+            </div>
+        `;
+    });
+    orgGrid.innerHTML = html;
+}
+
 // E-commerce functions
 function toggleAddProductForm() {
     const form = document.getElementById('add-product-form');
@@ -228,9 +558,9 @@ function toggleAddProductForm() {
 
 async function fetchProducts() {
     try {
-        const response = await fetch('/api/products');
-        const data = await response.json();
-        displayProducts(data.products);
+        const response = await fetch('/api/marketplace/list');
+        const products = await response.json();
+        displayProducts(products);
     } catch (error) {
         console.error('Error:', error);
         document.getElementById('products-grid').innerHTML = '<p style="color: #e74c3c;">Error loading products</p>';
@@ -243,16 +573,29 @@ function displayProducts(products) {
 
     productsCount.textContent = products.length;
 
+    if (!products || products.length === 0) {
+        productsGrid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; color: #999; padding: 40px;">No products available yet. Be the first to list one!</div>';
+        return;
+    }
+
     let productsHTML = '';
     products.forEach(product => {
+        const seller = product.added_by || 'Unknown';
+        const category = product.category || 'N/A';
+        const mode = product.mode || 'Sell';
+        
         productsHTML += `
             <div class="product-card">
-                <h3>${product.name}</h3>
+                <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 10px;">
+                    <h3 style="margin: 0;">${product.name}</h3>
+                    <span style="background: rgba(74, 124, 89, 0.2); color: #6b9c7a; padding: 4px 10px; border-radius: 8px; font-size: 0.8rem; white-space: nowrap;">${category}</span>
+                </div>
                 <div class="product-price">₹${product.price}</div>
                 <div class="product-details">
-                    <p><strong>Seller:</strong> ${product.seller}</p>
+                    <p><strong>Seller:</strong> ${seller}</p>
+                    <p><strong>Mode:</strong> ${mode.charAt(0).toUpperCase() + mode.slice(1)}</p>
                     <p><strong>Quantity:</strong> ${product.quantity}</p>
-                    <p><strong>Location:</strong> ${product.location}</p>
+                    ${product.description ? `<p><strong>Details:</strong> ${product.description.substring(0, 80)}${product.description.length > 80 ? '...' : ''}</p>` : ''}
                 </div>
             </div>
         `;
@@ -351,6 +694,12 @@ function removeTypingIndicator(typingId) {
 document.addEventListener('DOMContentLoaded', function () {
     console.log('AgriAid+ loaded successfully!');
 
+    // immediately adjust navigation if user is logged in
+    checkLoginState();
+
+    // debug: log DB state to console
+    fetchDbStatus();
+
     // Check if we're on a page that needs data loading
     if (document.getElementById('crop-form')) {
         console.log('Crop recommendation page loaded');
@@ -393,9 +742,29 @@ document.addEventListener('DOMContentLoaded', function () {
         console.log('Weather page loaded with revised flow');
         initializeWeatherPage();
     }
+    if (document.getElementById('org-grid')) {
+        console.log('Organizations page loaded');
+        fetchOrganizations();
+    }
     if (document.getElementById('market-results')) {
         console.log('Market page loaded');
-        fetchMarketData();
+        const form = document.getElementById('market-trend-form');
+        if (form) {
+            form.addEventListener('submit', function (e) {
+                e.preventDefault();
+                const crop = document.getElementById('crop-select').value;
+                const city = document.getElementById('city-select').value;
+                if (!crop || !city) {
+                    const statusEl = document.getElementById('market-status');
+                    if (statusEl) {
+                        statusEl.style.color = '#e74c3c';
+                        statusEl.textContent = 'Please select both crop and city.';
+                    }
+                    return;
+                }
+                fetchSpecificMarketTrend(crop, city);
+            });
+        }
     }
     if (document.getElementById('products-results')) {
         console.log('E-commerce page loaded');
@@ -405,16 +774,28 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('add-product-form').addEventListener('submit', async function (e) {
             e.preventDefault();
 
+            // Get logged-in user info from localStorage
+            const username = localStorage.getItem('username');
+            const role = localStorage.getItem('role') || 'user';
+
+            if (!username) {
+                alert('Please login to add a product');
+                return;
+            }
+
             const product = {
                 name: document.getElementById('product-name').value,
                 price: parseInt(document.getElementById('product-price').value),
-                seller: document.getElementById('product-seller').value,
+                category: document.getElementById('product-category').value,
+                mode: document.getElementById('product-mode').value,
                 quantity: document.getElementById('product-quantity').value,
-                location: document.getElementById('product-location').value
+                description: document.getElementById('product-description').value,
+                username: username,
+                role: role
             };
 
             try {
-                const response = await fetch('/api/products', {
+                const response = await fetch('/api/marketplace/add', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -423,11 +804,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
 
                 const result = await response.json();
-                if (result.message) {
-                    alert('Product added successfully!');
+                if (response.ok) {
+                    alert(result.message || 'Product added successfully!');
                     this.reset();
                     toggleAddProductForm();
                     fetchProducts();
+                } else {
+                    alert(result.message || 'Failed to add product');
                 }
             } catch (error) {
                 console.error('Error:', error);
