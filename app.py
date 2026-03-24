@@ -451,9 +451,15 @@ def load_weather_model():
                 error_msg = str(scaler_error)
                 if 'numpy._core' in error_msg or '_core' in error_msg:
                     print(f"❌ Failed to load weather scaler: numpy version mismatch")
-                    print("💡 Solution: Run 'pip install --upgrade numpy' to fix compatibility")
+                    if os.path.exists('weather_scaler.pkl'):
+                        try:
+                            os.remove('weather_scaler.pkl')
+                            print("🧹 Removed stale weather_scaler.pkl. Please regenerate it with current env.")
+                        except Exception:
+                            pass
                 else:
                     print(f"❌ Failed to load weather scaler: {scaler_error}")
+                weather_scaler = None
         else:
             print("⚠️ weather_scaler.pkl not found")
 
@@ -736,25 +742,54 @@ def load_weather_system():
     # --- 2. Load Condition Classifier ---
     try:
         if os.path.exists('condition_classifier.pkl'):
-            import warnings
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", category=UserWarning)
-                condition_clf = joblib.load('condition_classifier.pkl')
-            print("✅ Condition classifier loaded.")
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", category=UserWarning)
+                    condition_clf = joblib.load('condition_classifier.pkl')
+                print("✅ Condition classifier loaded.")
+            except Exception as clf_err:
+                err_str = str(clf_err)
+                if 'numpy._core' in err_str or '_core' in err_str:
+                    print(f"⚠️ Condition classifier failed due NumPy binary mismatch: {clf_err}")
+                    try:
+                        os.remove('condition_classifier.pkl')
+                        print("🧹 Removed stale condition_classifier.pkl (incompatible with current NumPy).")
+                    except Exception:
+                        pass
+                else:
+                    print(f"⚠️ Condition classifier load failed: {clf_err}")
+                condition_clf = None
         else:
             print("⚠️ condition_classifier.pkl not found.")
+            condition_clf = None
     except Exception as e:
-        print(f"⚠️ Condition classifier failed: {e}")
+        print(f"⚠️ Unexpected condition classifier error: {e}")
+        condition_clf = None
 
     # --- 3. Load Weather Scaler ---
     try:
         if os.path.exists('weather_scaler.pkl'):
-            weather_scaler = joblib.load('weather_scaler.pkl')
-            print("✅ Weather scaler loaded.")
+            try:
+                weather_scaler = joblib.load('weather_scaler.pkl')
+                print("✅ Weather scaler loaded.")
+            except Exception as scaler_err:
+                err_str = str(scaler_err)
+                if 'numpy._core' in err_str or '_core' in err_str:
+                    print(f"⚠️ Weather scaler failed due NumPy binary mismatch: {scaler_err}")
+                    try:
+                        os.remove('weather_scaler.pkl')
+                        print("🧹 Removed stale weather_scaler.pkl (incompatible with current NumPy).")
+                    except Exception:
+                        pass
+                else:
+                    print(f"⚠️ Weather scaler load failed: {scaler_err}")
+                weather_scaler = None
         else:
             print("⚠️ weather_scaler.pkl not found.")
+            weather_scaler = None
     except Exception as e:
-        print(f"⚠️ Weather scaler failed: {e}")
+        print(f"⚠️ Unexpected weather scaler error: {e}")
+        weather_scaler = None
 
     # --- 4. Load City List ---
     try:
@@ -763,8 +798,10 @@ def load_weather_system():
             print(f"✅ City list loaded ({len(city_list)} cities).")
         else:
             print("⚠️ city_list.pkl not found.")
+            city_list = []
     except Exception as e:
         print(f"⚠️ City list failed: {e}")
+        city_list = []
 
     # Summary
     loaded = []
@@ -1632,11 +1669,17 @@ def predict_weather():
     data = request.json
     city_name = data.get('city', 'Pune')
 
-    if not gru_model:
-        return jsonify({"error": "Weather models not active. Check server logs."}), 500
-
     # 1. Get Coordinates
     coords = CITY_COORDINATES.get(city_name, CITY_COORDINATES["Default"])
+
+    if not gru_model or not weather_scaler:
+        # Return a simple fallback forecast if models are not ready
+        fallback = _fallback_weather_forecast(days=7)
+        return jsonify({
+            "city": city_name,
+            "forecast": fallback,
+            "warning": "GRU weather model or scaler not loaded; returning fallback forecast"
+        }), 200
 
     # 2. Fetch 35 days of history (Buffer for safety)
     try:

@@ -6,7 +6,7 @@ from datetime import datetime
 # PRODUCT MANAGEMENT
 # ===============================
 
-def add_product(data):
+def add_product(data, images=None):
     product = {
         "category": data.get("category"),      # crop | fertilizer | equipment
         "mode": data.get("mode"),              # sell | rent
@@ -16,6 +16,7 @@ def add_product(data):
         "description": data.get("description"),
         "added_by": data.get("username"),
         "role": data.get("role"),              # admin | user
+        "images": images if images is not None else [],
         "created_at": datetime.utcnow()
     }
 

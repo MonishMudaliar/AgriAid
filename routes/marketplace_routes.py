@@ -1,4 +1,7 @@
 from flask import Blueprint, request, jsonify
+import os
+import uuid
+from werkzeug.utils import secure_filename
 from models.marketplace import (
     add_product,
     get_all_products,
@@ -15,14 +18,41 @@ marketplace_bp = Blueprint("marketplace", __name__)
 # ===============================
 @marketplace_bp.route("/add", methods=["POST"])
 def add_marketplace_product():
-    data = request.json
+    data = request.form.to_dict() if request.form else request.json
+    if not data:
+        return jsonify({"message": "No data provided"}), 400
+
     required_fields = ["category", "mode", "name", "price", "quantity", "description", "username", "role"]
 
     for field in required_fields:
         if field not in data:
             return jsonify({"message": f"{field} is required"}), 400
 
-    add_product(data)
+    try:
+        data["price"] = int(data["price"])
+    except (ValueError, TypeError):
+        pass
+
+    images = []
+    if 'productImages' in request.files:
+        files = request.files.getlist('productImages')
+        if len(files) < 1 or len(files) > 3:
+            return jsonify({"message": "Please upload between 1 and 3 images"}), 400
+        
+        upload_dir = os.path.join(os.getcwd(), 'static', 'uploads', 'products')
+        os.makedirs(upload_dir, exist_ok=True)
+        
+        for file in files:
+            if file and file.filename:
+                ext = os.path.splitext(file.filename)[1]
+                filename = secure_filename(f"{uuid.uuid4().hex}{ext}")
+                file_path = os.path.join(upload_dir, filename)
+                file.save(file_path)
+                images.append(f"uploads/products/{filename}")
+    else:
+        return jsonify({"message": "At least 1 image is required"}), 400
+
+    add_product(data, images)
     return jsonify({"message": "Product added successfully"}), 201
 
 # ===============================

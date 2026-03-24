@@ -583,9 +583,15 @@ function displayProducts(products) {
         const seller = product.added_by || 'Unknown';
         const category = product.category || 'N/A';
         const mode = product.mode || 'Sell';
-        
+
+        let imageHtml = '';
+        if (product.images && product.images.length > 0) {
+            imageHtml = `<img src="/static/${product.images[0]}" alt="${product.name}" style="width: 100%; height: 200px; object-fit: cover; border-radius: 8px; margin-bottom: 10px;">`;
+        }
+
         productsHTML += `
             <div class="product-card">
+                ${imageHtml}
                 <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 10px;">
                     <h3 style="margin: 0;">${product.name}</h3>
                     <span style="background: rgba(74, 124, 89, 0.2); color: #6b9c7a; padding: 4px 10px; border-radius: 8px; font-size: 0.8rem; white-space: nowrap;">${category}</span>
@@ -783,24 +789,30 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
 
-            const product = {
-                name: document.getElementById('product-name').value,
-                price: parseInt(document.getElementById('product-price').value),
-                category: document.getElementById('product-category').value,
-                mode: document.getElementById('product-mode').value,
-                quantity: document.getElementById('product-quantity').value,
-                description: document.getElementById('product-description').value,
-                username: username,
-                role: role
-            };
+            const imageInput = document.getElementById('productImages');
+            if (imageInput.files.length < 1 || imageInput.files.length > 3) {
+                alert('Please upload between 1 and 3 images.');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('name', document.getElementById('product-name').value);
+            formData.append('price', document.getElementById('product-price').value);
+            formData.append('category', document.getElementById('product-category').value);
+            formData.append('mode', document.getElementById('product-mode').value);
+            formData.append('quantity', document.getElementById('product-quantity').value);
+            formData.append('description', document.getElementById('product-description').value);
+            formData.append('username', username);
+            formData.append('role', role);
+
+            for (let i = 0; i < imageInput.files.length; i++) {
+                formData.append('productImages', imageInput.files[i]);
+            }
 
             try {
                 const response = await fetch('/api/marketplace/add', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify(product)
+                    body: formData
                 });
 
                 const result = await response.json();

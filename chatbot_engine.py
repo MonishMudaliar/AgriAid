@@ -1,12 +1,26 @@
 import os
 import traceback
-from langchain_community.document_loaders import PyPDFDirectoryLoader
-from langchain_text_splitters import RecursiveCharacterTextSplitter
-from langchain_community.embeddings import HuggingFaceEmbeddings
-from langchain_community.vectorstores import FAISS
-from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_core.prompts import ChatPromptTemplate
 from dotenv import load_dotenv
+
+# Optional chatbot dependencies can be missing for lighter installs.
+CHATBOT_AVAILABLE = True
+try:
+    from langchain_community.document_loaders import PyPDFDirectoryLoader
+    from langchain_text_splitters import RecursiveCharacterTextSplitter
+    from langchain_community.embeddings import HuggingFaceEmbeddings
+    from langchain_community.vectorstores import FAISS
+    from langchain_google_genai import ChatGoogleGenerativeAI
+    from langchain_core.prompts import ChatPromptTemplate
+except Exception as e:
+    CHATBOT_AVAILABLE = False
+    print(f"⚠️ Chatbot dependencies unavailable: {e}")
+    # Keep placeholders so API endpoints can return friendly fallback messages.
+    PyPDFDirectoryLoader = None
+    RecursiveCharacterTextSplitter = None
+    HuggingFaceEmbeddings = None
+    FAISS = None
+    ChatGoogleGenerativeAI = None
+    ChatPromptTemplate = None
 
 load_dotenv()
 
@@ -64,42 +78,41 @@ def get_rag_response(user_message):
     """Retrieves relevant context from the vector store and generates a
     multilingual response using Google Gemini."""
 
-    # Check prerequisites
-    if not os.path.exists(DB_FAISS_PATH):
-        return ("Knowledge base not initialized yet. "
-                "Please wait while the system sets up, then try again.")
+    if not CHATBOT_AVAILABLE:
+        return "Chatbot dependencies are not installed in this environment. Install langchain-community or run without chatbot."
 
+    # Check prerequisites
     if not GEMINI_API_KEY or GEMINI_API_KEY == "fallback_if_not_found":
         return "System error: Gemini API key not configured."
 
     try:
-        # Load vector store
-        embeddings = _get_embeddings()
-        db = FAISS.load_local(DB_FAISS_PATH, embeddings,
-                              allow_dangerous_deserialization=True)
+        # Determine context from vector store if available
+        context = ""
+        if os.path.exists(DB_FAISS_PATH):
+            try:
+                embeddings = _get_embeddings()
+                db = FAISS.load_local(DB_FAISS_PATH, embeddings, allow_dangerous_deserialization=True)
+                docs = db.similarity_search(user_message, k=3)
+                context = "\n".join([doc.page_content for doc in docs])
+            except Exception as db_err:
+                print(f"⚠️ Vector DB fallback: {db_err}")
+                context = ""
 
-        # Retrieve top 3 relevant chunks
-        docs = db.similarity_search(user_message, k=3)
-        context = "\n".join([doc.page_content for doc in docs])
+        if not context.strip():
+            context = "(No relevant knowledge-base context found. Answer using general agricultural knowledge.)"
 
-        # Initialize Gemini LLM (Try 2.5-flash-lite first -> Fallback to 2.0-flash-lite)
-        try:
-            llm = ChatGoogleGenerativeAI(
-                model="gemini-2.5-flash-lite",
-                temperature=0.3,
-                google_api_key=GEMINI_API_KEY
-            )
-            # Prompt template
-            prompt_template = """
+        llm = ChatGoogleGenerativeAI(
+            model="gemini-2.5-flash-lite",
+            temperature=0.3,
+            google_api_key=GEMINI_API_KEY
+        )
+
+        prompt_template = """
 You are an expert agricultural assistant for the AgriAid+ platform.
-Answer the user's question using the provided context as a primary source.
-However, if the answer is NOT in the context, use your own general agricultural knowledge to answer helpfully.
-DO NOT say "I don't have information on that". Instead, provide the best possible answer you can.
-
-CRITICAL INSTRUCTION: You MUST detect the language the user is speaking in, and reply in the EXACT SAME LANGUAGE.
-For example, if the user asks in Hindi, reply in Hindi. If in Marathi, reply in Marathi. If in English, reply in English.
-
-Keep your answers concise, helpful, and practical for farmers.
+Answer the user's question using the provided context as the primary source.
+If the answer is not in the context, use your general agricultural knowledge.
+Always reply in the same language as the question.
+Keep your responses concise and practical for farmers.
 
 Context:
 {context}
@@ -108,38 +121,18 @@ User Question: {question}
 
 Answer:
 """
-            prompt = ChatPromptTemplate.from_template(prompt_template)
-            chain = prompt | llm
-            response = chain.invoke({"context": context, "question": user_message})
-            return response.content
-
-        except Exception as e:
-            error_str = str(e)
-            if "NOT_FOUND" in error_str or "404" in error_str or "400" in error_str or "INVALID_ARGUMENT" in error_str or "RESOURCE_EXHAUSTED" in error_str or "429" in error_str:
-                print(f"⚠️ gemini-2.5-flash-lite failed ({error_str[:100]}...), falling back to gemini-2.0-flash-lite...")
-                try:
-                    # Fallback to gemini-2.0-flash-lite
-                    llm = ChatGoogleGenerativeAI(
-                        model="gemini-2.0-flash-lite",
-                        temperature=0.3,
-                        google_api_key=GEMINI_API_KEY
-                    )
-                    chain = prompt | llm
-                    response = chain.invoke({"context": context, "question": user_message})
-                    return response.content
-                except Exception as fallback_error:
-                    print(f"❌ Fallback also failed: {fallback_error}")
-                    # Return a friendly message instead of crashing
-                    if "429" in str(fallback_error) or "RESOURCE_EXHAUSTED" in str(fallback_error):
-                        return "⚠️ I'm currently receiving too many requests (Google API Quota Exceeded). Please wait about 30-60 seconds and try again."
-                    return "I'm having trouble connecting to the AI right now. Please try again later."
-            else:
-                raise e
+        prompt = ChatPromptTemplate.from_template(prompt_template)
+        chain = prompt | llm
+        response = chain.invoke({"context": context, "question": user_message})
+        return response.content
 
     except Exception as e:
-        print(f"❌ RAG Error Details: {str(e)}")
+        error_str = str(e)
+        print(f"❌ RAG Error Details: {error_str}")
         traceback.print_exc()
-        return f"I'm having trouble processing your question (Error: {str(e)}). Please check API key/quota."
+        if "RESOURCE_EXHAUSTED" in error_str or "429" in error_str:
+            return "⚠️ API quota limit reached. Please wait and try again."
+        return "I'm having trouble processing your request right now. Please try again later."
 
 
 # Only build vector DB when run directly (not on import)
