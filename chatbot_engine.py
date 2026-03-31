@@ -60,7 +60,7 @@ def create_vector_db():
 
     print(f"  Found {len(documents)} pages across PDFs.")
 
-    text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
+    text_splitter = RecursiveCharacterTextSplitter(chunk_size=1500, chunk_overlap=300)
     texts = text_splitter.split_documents(documents)
     print(f"  Split into {len(texts)} chunks.")
 

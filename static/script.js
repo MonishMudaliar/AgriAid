@@ -17,29 +17,31 @@ function checkLoginState() {
 }
 
 function updateNavForLoggedInUser(username) {
+    // Hide old auth-links (legacy)
     const authLinks = document.querySelector('.auth-links');
-    if (authLinks) {
-        authLinks.style.display = 'none'; // Hide Login/Signup buttons
+    if (authLinks) authLinks.style.display = 'none';
 
-        // Add "Organisations" & "Dashboard" links to Nav
-        const navLinks = document.querySelector('.nav-links');
+    // Hide new nav-auth (desktop) and mobile-auth containers
+    const navAuth = document.querySelector('.nav-auth');
+    if (navAuth) navAuth.style.display = 'none';
+    const mobileAuth = document.querySelector('.mobile-auth');
+    if (mobileAuth) mobileAuth.style.display = 'none';
 
-        // Add Dashboard Link
+    // Add "Dashboard" & "Organisations" links to desktop nav
+    const navLinks = document.querySelector('.nav-links');
+    if (navLinks) {
         if (!document.getElementById('nav-dash-link')) {
             const dashLink = document.createElement('a');
             dashLink.href = "/dashboard";
             dashLink.id = "nav-dash-link";
-            dashLink.innerHTML = "🏠 Dashboard";
+            dashLink.textContent = "Dashboard";
             navLinks.insertBefore(dashLink, navLinks.firstChild);
         }
-
-        // Add Organisations Link
         if (!document.getElementById('nav-org-link')) {
             const orgLink = document.createElement('a');
             orgLink.href = "/organisations";
             orgLink.id = "nav-org-link";
-            orgLink.innerHTML = "🏢 Organisations";
-            // Insert after dashboard
+            orgLink.textContent = "Organisations";
             const dashLink = document.getElementById('nav-dash-link');
             if (dashLink && dashLink.nextSibling) {
                 navLinks.insertBefore(orgLink, dashLink.nextSibling);
@@ -47,42 +49,61 @@ function updateNavForLoggedInUser(username) {
                 navLinks.appendChild(orgLink);
             }
         }
+    }
 
-        // Create User Profile Section
-        const nav = document.querySelector('.nav');
+    // Also inject links into mobile menu (before .mobile-auth)
+    const mobileMenu = document.querySelector('.mobile-menu');
+    if (mobileMenu && !document.getElementById('mobile-dash-link')) {
+        const mDash = document.createElement('a');
+        mDash.href = "/dashboard";
+        mDash.id = "mobile-dash-link";
+        mDash.textContent = "Dashboard";
+        mobileMenu.insertBefore(mDash, mobileMenu.firstChild);
 
-        // Check if profile section already exists to avoid duplicates
-        if (document.querySelector('.user-profile-section')) return;
+        const mOrg = document.createElement('a');
+        mOrg.href = "/organisations";
+        mOrg.id = "mobile-org-link";
+        mOrg.textContent = "Organisations";
+        mobileMenu.insertBefore(mOrg, mDash.nextSibling);
 
+        // Add logout button in mobile menu
+        const logoutBtn = document.createElement('a');
+        logoutBtn.href = "#";
+        logoutBtn.textContent = "Logout";
+        logoutBtn.style.color = "#e74c3c";
+        logoutBtn.addEventListener('click', (e) => { e.preventDefault(); logout(); });
+        mobileMenu.appendChild(logoutBtn);
+    }
+
+    // Create User Profile Section in desktop nav
+    const nav = document.querySelector('.nav');
+    if (nav && !document.querySelector('.user-profile-section')) {
         const profileSection = document.createElement('div');
         profileSection.className = 'user-profile-section';
         profileSection.innerHTML = `
-            <div class="user-profile-info">
+            <div class="user-profile-info" style="display:flex;align-items:center;gap:8px;">
                 <span class="profile-icon">👤</span>
-                <span class="profile-name">${username}</span>
+                <span class="profile-name" style="color:#c8e6c9;font-weight:600;">${username}</span>
             </div>
-            <button onclick="logout()" class="btn-logout">Logout 🚪</button>
+            <button onclick="logout()" class="btn-signin" style="margin-left:12px;font-size:0.82rem;padding:6px 14px;cursor:pointer;">Logout</button>
         `;
-
+        profileSection.style.display = 'flex';
+        profileSection.style.alignItems = 'center';
         nav.appendChild(profileSection);
+    }
 
-        // Optional: Update Hero section if on Home Page
-        const heroContent = document.querySelector('.hero .container');
-        if (heroContent && !document.getElementById('hero-dash-btn')) {
-            const dashBtn = document.createElement('button');
-            dashBtn.id = 'hero-dash-btn';
-            dashBtn.className = 'btn';
-            dashBtn.style.marginTop = '20px';
-            dashBtn.style.maxWidth = '300px';
-            dashBtn.innerHTML = '🚀 Go to your Dashboard';
-            dashBtn.onclick = () => window.location.href = '/dashboard';
-
-            // Insert after the subtitle (paragraph)
-            const p = heroContent.querySelector('p');
-            if (p) {
-                p.insertAdjacentElement('afterend', dashBtn);
-            }
-        }
+    // Optional: Update Hero section if on Home Page
+    const heroContent = document.querySelector('.hero .container');
+    if (heroContent && !document.getElementById('hero-dash-btn')) {
+        const dashBtn = document.createElement('button');
+        dashBtn.id = 'hero-dash-btn';
+        dashBtn.className = 'btn';
+        dashBtn.style.marginTop = '20px';
+        dashBtn.style.maxWidth = '300px';
+        dashBtn.innerHTML = '🚀 Go to your Dashboard';
+        dashBtn.onclick = () => window.location.href = '/dashboard';
+        const p = heroContent.querySelector('p');
+        if (p) p.insertAdjacentElement('afterend', dashBtn);
     }
 }
 
@@ -560,21 +581,21 @@ async function fetchProducts() {
     try {
         const response = await fetch('/api/marketplace/list');
         const products = await response.json();
-        displayProducts(products);
+        renderProducts(products);
     } catch (error) {
         console.error('Error:', error);
         document.getElementById('products-grid').innerHTML = '<p style="color: #e74c3c;">Error loading products</p>';
     }
 }
 
-function displayProducts(products) {
+function renderProducts(products) {
     const productsGrid = document.getElementById('products-grid');
     const productsCount = document.getElementById('products-count');
 
-    productsCount.textContent = products.length;
+    if (productsCount) productsCount.textContent = products.length;
 
     if (!products || products.length === 0) {
-        productsGrid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; color: #999; padding: 40px;">No products available yet. Be the first to list one!</div>';
+        if (productsGrid) productsGrid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; color: #999; padding: 40px;">No products available yet. Be the first to list one!</div>';
         return;
     }
 
@@ -582,126 +603,227 @@ function displayProducts(products) {
     products.forEach(product => {
         const seller = product.added_by || 'Unknown';
         const category = product.category || 'N/A';
-        const mode = product.mode || 'Sell';
+        const isFresh = category.toLowerCase().includes('fruit') || category.toLowerCase().includes('vegetable');
+        const badgeText = isFresh ? 'Fresh 🍃' : 'Organic ✨';
 
-        let imageHtml = '';
+        // Image logic based on uploaded images array
+        let imgSrc = 'https://via.placeholder.com/300x200?text=No+Image';
         if (product.images && product.images.length > 0) {
-            imageHtml = `<img src="/static/${product.images[0]}" alt="${product.name}" style="width: 100%; height: 200px; object-fit: cover; border-radius: 8px; margin-bottom: 10px;">`;
+            imgSrc = `/static/${product.images[0]}`;
+        } else if (product.image) {
+            imgSrc = `/static/${product.image}`;
         }
 
+        // Calculate a mock "original price" to show savings
+        const currentPrice = parseFloat(product.price);
+        const originalPrice = Math.round(currentPrice * 1.25);
+        const savings = originalPrice - currentPrice;
+
         productsHTML += `
-            <div class="product-card">
-                ${imageHtml}
-                <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 10px;">
-                    <h3 style="margin: 0;">${product.name}</h3>
-                    <span style="background: rgba(74, 124, 89, 0.2); color: #6b9c7a; padding: 4px 10px; border-radius: 8px; font-size: 0.8rem; white-space: nowrap;">${category}</span>
+            <div class="ecom-card">
+                <div class="ecom-img-wrapper">
+                    <span class="ecom-badge">${badgeText}</span>
+                    <img src="${imgSrc}" alt="${product.name}" class="ecom-img">
+                    <div class="ecom-gradient"></div>
+                    <button class="ecom-add-btn" onclick="addToCart('${product._id}', '${product.name.replace(/'/g, "\\'")}', ${currentPrice})">
+                        + Add to Cart
+                    </button>
                 </div>
-                <div class="product-price">₹${product.price}</div>
-                <div class="product-details">
-                    <p><strong>Seller:</strong> ${seller}</p>
-                    <p><strong>Mode:</strong> ${mode.charAt(0).toUpperCase() + mode.slice(1)}</p>
-                    <p><strong>Quantity:</strong> ${product.quantity}</p>
-                    ${product.description ? `<p><strong>Details:</strong> ${product.description.substring(0, 80)}${product.description.length > 80 ? '...' : ''}</p>` : ''}
+                <div class="ecom-content">
+                    <h3 class="ecom-title">${product.name}</h3>
+                    <div class="ecom-meta">
+                        <span>${product.quantity || '1 unit'}</span>
+                        <span>📍 ${seller}</span>
+                    </div>
+                    <div class="ecom-price-row">
+                        <span class="ecom-price-current">₹${currentPrice}</span>
+                        <span class="ecom-price-old">₹${originalPrice}</span>
+                        <span class="ecom-save-badge">SAVE ₹${savings}</span>
+                    </div>
                 </div>
             </div>
         `;
     });
-    productsGrid.innerHTML = productsHTML;
+    
+    if (productsGrid) {
+        productsGrid.innerHTML = productsHTML;
+    }
+}
+
+// Add to Cart stub function
+function addToCart(productId, productName, price) {
+    // In a real app, this would add to a cart state or send to backend
+    alert(`Added ${productName} to your cart for ₹${price}!`);
 }
 
 // Add product form submission - Event listener is now added in DOMContentLoaded
 
-// Chatbot functions
-function toggleChatbot() {
-    const chatbotWindow = document.getElementById('chatbot-window');
-    if (chatbotWindow.style.display === 'none') {
-        chatbotWindow.style.display = 'flex';
-    } else {
-        chatbotWindow.style.display = 'none';
+// ===== MORPHING AI PANEL =====
+
+function initMorphPanel() {
+    const panel = document.getElementById('ai-morph-panel');
+    if (!panel) return;
+
+    const toggle = panel.querySelector('.ai-panel-toggle');
+    const closeBtn = panel.querySelector('.ai-panel-close');
+    const textarea = document.getElementById('ai-panel-textarea');
+    const sendBtn = document.getElementById('ai-panel-send');
+    const messagesEl = document.getElementById('ai-panel-messages');
+
+    // --- Open panel ---
+    toggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        panel.classList.add('is-open');
+        setTimeout(() => textarea && textarea.focus(), 400);
+    });
+
+    // --- Close panel ---
+    function closePanel() {
+        panel.classList.remove('is-open');
+        document.body.style.overflow = '';
     }
-}
 
-function handleChatbotKeyPress(event) {
-    if (event.key === 'Enter') {
-        sendChatMessage();
-    }
-}
+    if (closeBtn) closeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closePanel();
+    });
 
-async function sendChatMessage() {
-    const input = document.getElementById('chatbot-input');
-    const message = input.value.trim();
-    if (!message) return;
+    // Close on outside click
+    document.addEventListener('click', (e) => {
+        if (panel.classList.contains('is-open') && !panel.contains(e.target)) {
+            closePanel();
+        }
+    });
 
-    // Show user message and clear input
-    addUserMessage(message);
-    input.value = '';
+    // Prevent panel clicks from closing
+    panel.addEventListener('click', (e) => e.stopPropagation());
 
-    // Show typing indicator
-    const typingId = addTypingIndicator();
-
-    try {
-        const response = await fetch('/api/chatbot', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: message })
+    // --- Keyboard shortcuts ---
+    if (textarea) {
+        textarea.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closePanel();
+                textarea.blur();
+            }
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendAiMessage();
+            }
         });
 
-        const data = await response.json();
-        removeTypingIndicator(typingId);
+        // Auto-resize textarea
+        textarea.addEventListener('input', () => {
+            textarea.style.height = 'auto';
+            textarea.style.height = Math.min(textarea.scrollHeight, 100) + 'px';
+        });
+    }
 
-        if (data.response) {
-            addBotMessage(data.response);
-        } else {
-            addBotMessage("Sorry, I couldn't process your question. Please try again.");
+    // --- Send button ---
+    if (sendBtn) sendBtn.addEventListener('click', sendAiMessage);
+
+    // --- Send message logic ---
+    async function sendAiMessage() {
+        if (!textarea) return;
+        const message = textarea.value.trim();
+        if (!message) return;
+
+        appendMsg('user', message);
+        textarea.value = '';
+        textarea.style.height = 'auto';
+
+        // Show typing indicator
+        const typingEl = document.createElement('div');
+        typingEl.className = 'msg-typing';
+        typingEl.innerHTML = '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+        messagesEl.appendChild(typingEl);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+
+        try {
+            const response = await fetch('/api/chatbot', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: message })
+            });
+            const data = await response.json();
+            typingEl.remove();
+
+            if (data.response) {
+                appendMsg('ai', data.response);
+            } else {
+                appendMsg('ai', "Sorry, I couldn't process your question. Please try again.");
+            }
+        } catch (error) {
+            typingEl.remove();
+            console.error('AI Panel error:', error);
+            appendMsg('ai', "I'm having trouble connecting right now. Please try again in a moment.");
         }
-    } catch (error) {
-        removeTypingIndicator(typingId);
-        console.error('Chatbot error:', error);
-        addBotMessage("I'm having trouble connecting right now. Please try again in a moment.");
+    }
+
+    function appendMsg(role, text) {
+        const div = document.createElement('div');
+        div.className = role === 'user' ? 'msg msg-user' : 'msg msg-ai';
+        div.textContent = text;
+        messagesEl.appendChild(div);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
     }
 }
 
-function addUserMessage(message) {
-    const messagesDiv = document.getElementById('chatbot-messages');
-    const messageDiv = document.createElement('div');
-    messageDiv.className = 'message user-message';
-    messageDiv.textContent = message;
-    messagesDiv.appendChild(messageDiv);
-    messagesDiv.scrollTop = messagesDiv.scrollHeight;
-}
-
-function addBotMessage(message) {
-    const messagesDiv = document.getElementById('chatbot-messages');
-    const messageDiv = document.createElement('div');
-    messageDiv.className = 'message bot-message';
-    messageDiv.textContent = message;
-    messagesDiv.appendChild(messageDiv);
-    messagesDiv.scrollTop = messagesDiv.scrollHeight;
-}
-
-function addTypingIndicator() {
-    const messagesDiv = document.getElementById('chatbot-messages');
-    const typingDiv = document.createElement('div');
-    const typingId = 'typing-' + Date.now();
-    typingDiv.id = typingId;
-    typingDiv.className = 'message bot-message typing-indicator';
-    typingDiv.innerHTML = '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
-    messagesDiv.appendChild(typingDiv);
-    messagesDiv.scrollTop = messagesDiv.scrollHeight;
-    return typingId;
-}
-
-function removeTypingIndicator(typingId) {
-    const el = document.getElementById(typingId);
-    if (el) el.remove();
-}
+// Legacy chatbot functions (kept as no-ops for backward compat)
+function toggleChatbot() {}
+function handleChatbotKeyPress() {}
+function sendChatMessage() {}
 
 // Initialize page
 document.addEventListener('DOMContentLoaded', function () {
     console.log('AgriAid+ loaded successfully!');
 
+    // ===== NAVBAR SCROLL EFFECT =====
+    const siteHeader = document.getElementById('site-header') || document.querySelector('.header');
+    if (siteHeader) {
+        window.addEventListener('scroll', function () {
+            if (window.scrollY > 10) {
+                siteHeader.classList.add('scrolled');
+            } else {
+                siteHeader.classList.remove('scrolled');
+            }
+        }, { passive: true });
+    }
+
+    // ===== HAMBURGER MENU TOGGLE =====
+    const hamburgerBtn = document.getElementById('hamburger-btn');
+    const mobileMenu = document.getElementById('mobile-menu');
+
+    if (hamburgerBtn && mobileMenu) {
+        hamburgerBtn.addEventListener('click', function () {
+            const isOpen = hamburgerBtn.classList.toggle('is-open');
+            mobileMenu.classList.toggle('is-open');
+            document.body.style.overflow = isOpen ? 'hidden' : '';
+        });
+
+        // Close menu when a link inside it is clicked
+        mobileMenu.querySelectorAll('a').forEach(function (link) {
+            link.addEventListener('click', function () {
+                hamburgerBtn.classList.remove('is-open');
+                mobileMenu.classList.remove('is-open');
+                document.body.style.overflow = '';
+            });
+        });
+
+        // Close menu on resize above mobile breakpoint
+        window.addEventListener('resize', function () {
+            if (window.innerWidth > 768) {
+                hamburgerBtn.classList.remove('is-open');
+                mobileMenu.classList.remove('is-open');
+                document.body.style.overflow = '';
+            }
+        });
+    }
+
     // immediately adjust navigation if user is logged in
     checkLoginState();
+
+    // ===== MORPHING AI PANEL =====
+    initMorphPanel();
 
     // debug: log DB state to console
     fetchDbStatus();
@@ -997,3 +1119,36 @@ async function getNakshatra() {
         `;
     }
 }
+
+// ============================================================
+// TABBED FEATURE SHOWCASE LOGIC
+// ============================================================
+function initFeatureTabs() {
+    const tabBtns = document.querySelectorAll('.tab-btn');
+    const tabContents = document.querySelectorAll('.tab-content');
+
+    if (tabBtns.length === 0 || tabContents.length === 0) return;
+
+    tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            // 1. Remove active class from all buttons and panes
+            tabBtns.forEach(b => b.classList.remove('active'));
+            tabContents.forEach(c => c.classList.remove('active'));
+
+            // 2. Add active class to clicked button
+            btn.classList.add('active');
+
+            // 3. Find target pane and add active class
+            const targetId = btn.getAttribute('data-target');
+            const targetPane = document.getElementById(targetId);
+            if (targetPane) {
+                targetPane.classList.add('active');
+            }
+        });
+    });
+}
+
+// Initialize tabs when DOM is loaded
+document.addEventListener('DOMContentLoaded', () => {
+    initFeatureTabs();
+});

@@ -1,7 +1,48 @@
 // dashboard.js
 
 document.addEventListener('DOMContentLoaded', () => {
-    // 1. Initialize User Profile in Navbar (Reuse logic basically)
+
+    // ===== NAVBAR SCROLL EFFECT =====
+    const siteHeader = document.getElementById('site-header') || document.querySelector('.header');
+    if (siteHeader) {
+        window.addEventListener('scroll', function () {
+            if (window.scrollY > 10) {
+                siteHeader.classList.add('scrolled');
+            } else {
+                siteHeader.classList.remove('scrolled');
+            }
+        }, { passive: true });
+    }
+
+    // ===== HAMBURGER MENU TOGGLE =====
+    const hamburgerBtn = document.getElementById('hamburger-btn');
+    const mobileMenu = document.getElementById('mobile-menu');
+
+    if (hamburgerBtn && mobileMenu) {
+        hamburgerBtn.addEventListener('click', function () {
+            const isOpen = hamburgerBtn.classList.toggle('is-open');
+            mobileMenu.classList.toggle('is-open');
+            document.body.style.overflow = isOpen ? 'hidden' : '';
+        });
+
+        mobileMenu.querySelectorAll('a').forEach(function (link) {
+            link.addEventListener('click', function () {
+                hamburgerBtn.classList.remove('is-open');
+                mobileMenu.classList.remove('is-open');
+                document.body.style.overflow = '';
+            });
+        });
+
+        window.addEventListener('resize', function () {
+            if (window.innerWidth > 768) {
+                hamburgerBtn.classList.remove('is-open');
+                mobileMenu.classList.remove('is-open');
+                document.body.style.overflow = '';
+            }
+        });
+    }
+
+    // 1. Initialize User Profile in Navbar
     const username = localStorage.getItem('username');
     const role = localStorage.getItem('role') || 'User';
 
@@ -9,12 +50,14 @@ document.addEventListener('DOMContentLoaded', () => {
         // Update Navbar
         const navUserSection = document.getElementById('nav-user-section');
         if (navUserSection) {
+            navUserSection.style.display = 'flex';
+            navUserSection.style.alignItems = 'center';
             navUserSection.innerHTML = `
-                <div class="user-profile-info">
+                <div class="user-profile-info" style="display:flex;align-items:center;gap:8px;">
                     <span class="profile-icon">👤</span>
-                    <span class="profile-name">${username}</span>
+                    <span class="profile-name" style="color:#c8e6c9;font-weight:600;">${username}</span>
                 </div>
-                <button onclick="logout()" class="btn-logout">Logout 🚪</button>
+                <button onclick="logout()" class="btn-signin" style="margin-left:12px;font-size:0.82rem;padding:6px 14px;cursor:pointer;">Logout</button>
             `;
         }
 
@@ -283,3 +326,107 @@ function editItem(id) {
 
     modal.style.display = 'flex';
 }
+
+// ===== MORPHING AI PANEL =====
+function initMorphPanel() {
+    const panel = document.getElementById('ai-morph-panel');
+    if (!panel) return;
+
+    const toggle = panel.querySelector('.ai-panel-toggle');
+    const closeBtn = panel.querySelector('.ai-panel-close');
+    const textarea = document.getElementById('ai-panel-textarea');
+    const sendBtn = document.getElementById('ai-panel-send');
+    const messagesEl = document.getElementById('ai-panel-messages');
+
+    toggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        panel.classList.add('is-open');
+        setTimeout(() => textarea && textarea.focus(), 400);
+    });
+
+    function closePanel() {
+        panel.classList.remove('is-open');
+        document.body.style.overflow = '';
+    }
+
+    if (closeBtn) closeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closePanel();
+    });
+
+    document.addEventListener('click', (e) => {
+        if (panel.classList.contains('is-open') && !panel.contains(e.target)) {
+            closePanel();
+        }
+    });
+
+    panel.addEventListener('click', (e) => e.stopPropagation());
+
+    if (textarea) {
+        textarea.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closePanel();
+                textarea.blur();
+            }
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendAiMessage();
+            }
+        });
+
+        textarea.addEventListener('input', () => {
+            textarea.style.height = 'auto';
+            textarea.style.height = Math.min(textarea.scrollHeight, 100) + 'px';
+        });
+    }
+
+    if (sendBtn) sendBtn.addEventListener('click', sendAiMessage);
+
+    async function sendAiMessage() {
+        if (!textarea) return;
+        const message = textarea.value.trim();
+        if (!message) return;
+
+        appendMsg('user', message);
+        textarea.value = '';
+        textarea.style.height = 'auto';
+
+        const typingEl = document.createElement('div');
+        typingEl.className = 'msg-typing';
+        typingEl.innerHTML = '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+        messagesEl.appendChild(typingEl);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+
+        try {
+            const response = await fetch('/api/chatbot', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: message })
+            });
+            const data = await response.json();
+            typingEl.remove();
+
+            if (data.response) {
+                appendMsg('ai', data.response);
+            } else {
+                appendMsg('ai', "Sorry, I couldn't process your question. Please try again.");
+            }
+        } catch (error) {
+            typingEl.remove();
+            console.error('AI Panel error:', error);
+            appendMsg('ai', "I'm having trouble connecting right now. Please try again in a moment.");
+        }
+    }
+
+    function appendMsg(role, text) {
+        const div = document.createElement('div');
+        div.className = role === 'user' ? 'msg msg-user' : 'msg msg-ai';
+        div.textContent = text;
+        messagesEl.appendChild(div);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    initMorphPanel();
+});
