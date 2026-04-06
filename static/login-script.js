@@ -6,16 +6,6 @@ function isValidUsername(username) {
     return username.trim().length >= 3;
 }
 
-function toggleLoginOrgFields() {
-    const role = document.querySelector('input[name="role"]:checked').value;
-    const orgFields = document.getElementById('login-org-fields');
-    if (role === 'admin') {
-        orgFields.style.display = 'block';
-    } else {
-        orgFields.style.display = 'none';
-    }
-}
-
 document.getElementById('login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
 
@@ -34,17 +24,6 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
             : '/api/user/login';
 
     const loginData = { username, password };
-
-    // Perform minimal validation and attach data if Organization
-    if (role === 'admin') {
-        const contact = document.getElementById('login-contact').value;
-        const location = document.getElementById('login-location').value;
-
-        // Note: You requested these to be "asked", implying they might be required or at least captured.
-        // We will send them to the backend to update the record.
-        if (contact) loginData.contact_number = contact;
-        if (location) loginData.location = location;
-    }
 
     const response = await fetch(endpoint, {
         method: 'POST',
@@ -71,4 +50,21 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
 
     // redirect to dashboard for convenience
     window.location.href = '/dashboard';
+});
+
+// Password toggle functionality
+document.addEventListener('DOMContentLoaded', () => {
+    const toggleBtn = document.querySelector('.password-toggle .toggle-btn');
+    if(toggleBtn) {
+        toggleBtn.addEventListener('click', function() {
+            const pwdInput = document.getElementById('login-password');
+            if (pwdInput.type === 'password') {
+                pwdInput.type = 'text';
+                this.textContent = '🙈';
+            } else {
+                pwdInput.type = 'password';
+                this.textContent = '👁️';
+            }
+        });
+    }
 });

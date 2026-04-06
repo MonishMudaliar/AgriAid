@@ -532,29 +532,36 @@ function displayOrganizations(organizations) {
     let html = '';
     organizations.forEach((org, idx) => {
         const icon = ['🏢', '🌾', '🚜', '🏭'][idx % 4];
+        const joinedDate = org.created_at ? new Date(org.created_at).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : null;
+        
         html += `
             <div class="org-card">
                 <span class="org-icon">${icon}</span>
                 <div class="org-name">${org.name || 'N/A'}</div>
                 <div class="org-detail">
-                    <span>📧 ${org.email || 'N/A'}</span>
+                    <span>📧 <strong>Email:</strong> ${org.email || 'N/A'}</span>
                 </div>
                 <div class="org-detail">
-                    <span>👤 ${org.username || 'N/A'}</span>
+                    <span>👤 <strong>Username:</strong> ${org.username || 'N/A'}</span>
                 </div>
                 ${org.contact_number ? `
                 <div class="org-detail">
-                    <span>📱 ${org.contact_number}</span>
+                    <span>📱 <strong>Phone:</strong> ${org.contact_number}</span>
                 </div>
                 ` : ''}
                 ${org.address ? `
                 <div class="org-detail">
-                    <span>📍 ${org.address}</span>
+                    <span>📍 <strong>Address:</strong> ${org.address}</span>
                 </div>
                 ` : ''}
                 ${org.pincode ? `
                 <div class="org-detail">
-                    <span>🔖 ${org.pincode}</span>
+                    <span>🔖 <strong>Pincode:</strong> ${org.pincode}</span>
+                </div>
+                ` : ''}
+                ${joinedDate ? `
+                <div class="org-detail">
+                    <span>🗓️ <strong>Joined:</strong> ${joinedDate}</span>
                 </div>
                 ` : ''}
             </div>

@@ -13,11 +13,11 @@ def signup():
     try:
         data = request.json
 
-        name = data.get("name")
         username = data.get("username")
+        contact_number = data.get("contact_number")
         password = data.get("password")
 
-        if not name or not username or not password:
+        if not username or not contact_number or not password:
             return jsonify({"message": "Missing required fields"}), 400
 
         if not is_strong_password(password):
@@ -25,7 +25,9 @@ def signup():
                 "message": "Password must be at least 8 characters and include uppercase, lowercase, and special character"
             }), 400
 
-        create_user(name, username, password)
+        success = create_user(username, contact_number, password)
+        if not success:
+            return jsonify({"message": "Username already exists"}), 400
 
         return jsonify({"message": "User registered successfully"}), 201
 

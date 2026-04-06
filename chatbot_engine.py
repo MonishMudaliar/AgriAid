@@ -1,140 +1,235 @@
+"""
+AgriAid+ Simplified Chatbot Engine
+Uses Google Gemini API with direct PDF text extraction (no PyTorch/Transformers)
+"""
 import os
+import json
 import traceback
 from dotenv import load_dotenv
-
-# Optional chatbot dependencies can be missing for lighter installs.
-CHATBOT_AVAILABLE = True
-try:
-    from langchain_community.document_loaders import PyPDFDirectoryLoader
-    from langchain_text_splitters import RecursiveCharacterTextSplitter
-    from langchain_community.embeddings import HuggingFaceEmbeddings
-    from langchain_community.vectorstores import FAISS
-    from langchain_google_genai import ChatGoogleGenerativeAI
-    from langchain_core.prompts import ChatPromptTemplate
-except Exception as e:
-    CHATBOT_AVAILABLE = False
-    print(f"⚠️ Chatbot dependencies unavailable: {e}")
-    # Keep placeholders so API endpoints can return friendly fallback messages.
-    PyPDFDirectoryLoader = None
-    RecursiveCharacterTextSplitter = None
-    HuggingFaceEmbeddings = None
-    FAISS = None
-    ChatGoogleGenerativeAI = None
-    ChatPromptTemplate = None
 
 load_dotenv()
 
 # --- Configuration ---
 GEMINI_API_KEY = os.getenv("GOOGLE_API_KEY", "AIzaSyBlksM9lytoDAUwpnQGfvM1eXr-3A01Jxk").strip()
-os.environ["GOOGLE_API_KEY"] = GEMINI_API_KEY
+KNOWLEDGE_BASE_DIR = 'Knowleadge_base/'
 
+# Try importing Gemini
+try:
+    import google.generativeai as genai
+    GEMINI_AVAILABLE = True
+    genai.configure(api_key=GEMINI_API_KEY)
+except Exception as e:
+    GEMINI_AVAILABLE = False
+    print(f"⚠️ Google Generative AI not available: {e}")
 
-DB_FAISS_PATH = 'vectorstore/db_faiss'
-KNOWLEDGE_BASE_DIR = 'Knowleadge_base/'   # matches the actual folder name
-EMBEDDING_MODEL = 'sentence-transformers/all-MiniLM-L6-v2'
+# Try importing PyPDF for text extraction
+try:
+    from pypdf import PdfReader
+    PYPDF_AVAILABLE = True
+except Exception:
+    PYPDF_AVAILABLE = False
 
-# Cache the embeddings model so it's only loaded once
-_embeddings = None
+# Global knowledge base cache
+_knowledge_base_text = None
 
-def _get_embeddings():
-    global _embeddings
-    if _embeddings is None:
-        _embeddings = HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL)
-    return _embeddings
+def initialize_knowledge_base():
+    """Load knowledge base once at startup"""
+    global _knowledge_base_text
+    if _knowledge_base_text is None:
+        print("🔄 Loading knowledge base for the first time...")
+        _knowledge_base_text = extract_pdf_texts()
+        print(f"✅ Knowledge base loaded: {len(_knowledge_base_text)} characters")
+    return _knowledge_base_text
 
+def get_knowledge_base_text():
+    """Get cached knowledge base text"""
+    global _knowledge_base_text
+    if _knowledge_base_text is None:
+        return initialize_knowledge_base()
+    return _knowledge_base_text
 
-def create_vector_db():
-    """Reads PDFs from the knowledge base folder and creates a FAISS vector store."""
-    print("📚 Loading documents from knowledge base...")
-
+def extract_pdf_texts():
+    """Extract text from all PDFs in knowledge base (without embeddings)"""
+    if not PYPDF_AVAILABLE:
+        print("⚠️ pypdf not available. Cannot extract PDF texts.")
+        return []
+    
+    print("📚 Extracting text from knowledge base PDFs...")
+    
     if not os.path.exists(KNOWLEDGE_BASE_DIR):
         print(f"⚠️ Knowledge base folder '{KNOWLEDGE_BASE_DIR}' not found.")
-        return False
+        return []
+    
+    all_texts = []
+    pdf_files = [f for f in os.listdir(KNOWLEDGE_BASE_DIR) if f.lower().endswith('.pdf')]
+    
+    if not pdf_files:
+        print("⚠️ No PDF files found in knowledge base folder.")
+        return []
+    
+    print(f"  Found {len(pdf_files)} PDF files")
+    
+    for pdf_file in pdf_files:
+        try:
+            pdf_path = os.path.join(KNOWLEDGE_BASE_DIR, pdf_file)
+            reader = PdfReader(pdf_path)
+            text_content = f"\n--- SOURCE: {pdf_file} ---\n"
+            
+            for page_num, page in enumerate(reader.pages):
+                text = page.extract_text()
+                if text.strip():
+                    text_content += f"\n[Page {page_num + 1}]\n{text}\n"
+            
+            all_texts.append(text_content)
+            print(f"  ✓ Extracted from {pdf_file} ({len(reader.pages)} pages)")
+        
+        except Exception as e:
+            print(f"  ✗ Error extracting {pdf_file}: {e}")
+    
+    combined_text = "\n".join(all_texts)
+    print(f"✅ Total text extracted: {len(combined_text)} characters")
+    return combined_text
 
-    pdf_loader = PyPDFDirectoryLoader(KNOWLEDGE_BASE_DIR)
-    documents = pdf_loader.load()
-
-    if not documents:
-        print("⚠️ No PDFs found in knowledge base folder.")
-        return False
-
-    print(f"  Found {len(documents)} pages across PDFs.")
-
-    text_splitter = RecursiveCharacterTextSplitter(chunk_size=1500, chunk_overlap=300)
-    texts = text_splitter.split_documents(documents)
-    print(f"  Split into {len(texts)} chunks.")
-
-    print("  Creating embeddings (downloads model on first run)...")
-    embeddings = _get_embeddings()
-
-    print("  Building FAISS vector store...")
-    db = FAISS.from_documents(texts, embeddings)
-    db.save_local(DB_FAISS_PATH)
-    print(f"✅ Vector store created at '{DB_FAISS_PATH}' with {len(texts)} chunks.")
-    return True
 
 
-def get_rag_response(user_message):
-    """Retrieves relevant context from the vector store and generates a
-    multilingual response using Google Gemini."""
+def search_knowledge_base(query, knowledge_text="", max_chars=3000):
+    """
+    Search knowledge base for relevant information without using embeddings
+    Returns only relevant excerpts to reduce token usage
+    """
+    if not knowledge_text:
+        return "(No knowledge base available)"
+    
+    # Split into paragraphs and search for relevant ones
+    paragraphs = knowledge_text.split('\n')
+    query_words = set(query.lower().split())
+    
+    relevant = []
+    for para in paragraphs:
+        if len(para) > 10:  # Skip short lines
+            # Score paragraph based on keyword matches
+            score = sum(1 for word in query_words if word in para.lower())
+            if score > 0:
+                relevant.append((score, para[:500]))  # Keep first 500 chars
+    
+    # Sort by relevance and take top results
+    relevant.sort(reverse=True)
+    result = "\n".join([p[1] for p in relevant[:5]])  # Top 5 paragraphs
+    
+    # Limit total size to reduce tokens
+    if len(result) > max_chars:
+        result = result[:max_chars] + "..."
+    
+    return result if result.strip() else "(No relevant information found in knowledge base)"
 
-    if not CHATBOT_AVAILABLE:
-        return "Chatbot dependencies are not installed in this environment. Install langchain-community or run without chatbot."
 
-    # Check prerequisites
-    if not GEMINI_API_KEY or GEMINI_API_KEY == "fallback_if_not_found":
-        return "System error: Gemini API key not configured."
-
+def get_rag_response(user_message, knowledge_text=""):
+    """
+    Generate RAG response using Gemini API with PDF knowledge base
+    Optimized for token usage
+    """
+    if not GEMINI_AVAILABLE:
+        return "Google Generative AI not available. Please install google-generativeai package."
+    
     try:
-        # Determine context from vector store if available
-        context = ""
-        if os.path.exists(DB_FAISS_PATH):
-            try:
-                embeddings = _get_embeddings()
-                db = FAISS.load_local(DB_FAISS_PATH, embeddings, allow_dangerous_deserialization=True)
-                docs = db.similarity_search(user_message, k=3)
-                context = "\n".join([doc.page_content for doc in docs])
-            except Exception as db_err:
-                print(f"⚠️ Vector DB fallback: {db_err}")
-                context = ""
+        # Extract knowledge base if not provided
+        if not knowledge_text:
+            knowledge_text = extract_pdf_texts()
+        
+        # Search for relevant content (reduce token usage)
+        relevant_context = search_knowledge_base(user_message, knowledge_text, max_chars=2000)
+        
+        # Prepare prompt with improved formatting instructions
+        prompt = f"""You are an expert agricultural assistant for the AgriAid+ platform.
 
-        if not context.strip():
-            context = "(No relevant knowledge-base context found. Answer using general agricultural knowledge.)"
+EXPERTISE: Crop cultivation, soil health, weather, pest & disease management, government schemes, market trends
 
-        llm = ChatGoogleGenerativeAI(
-            model="gemini-2.5-flash-lite",
-            temperature=0.3,
-            google_api_key=GEMINI_API_KEY
+RESPONSE FORMAT:
+
+For Disease/Pest Questions:
+### 📋 SYMPTOMS:
+[Clear visible signs]
+
+### 🌍 CONDITIONS FAVORING DISEASE:
+[When/why/where - weather, humidity, temperature conditions]
+
+### 🛡️ PREVENTION & CONTROL:
+- [Prevention method]
+- [Control measure]
+
+### 💊 TREATMENT OPTIONS:
+- [Treatment with dosage if known]
+
+### ✅ MONITORING:
+[How to scout and track]
+
+---
+
+For Government Schemes:
+### 💰 BENEFITS:
+[What farmers get - use **bold** for amounts like **₹6,000**]
+
+### 📋 ELIGIBILITY:
+[Who qualifies]
+
+### � APPLY:
+- Step 1: [...]
+- Step 2: [...]
+
+### ⏰ TIMELINE:
+[Important dates]
+
+---
+
+FORMATTING RULES:
+- Use ### for main headings ONLY
+- Use bullet points with dashes
+- Bold important numbers: **₹6,000**, **3-5 days**
+- Keep answers practical and clear
+- Add SUMMARY section
+- Reply in user's language
+- Be encouraging to farmers
+
+KNOWLEDGE BASE EXCERPT:
+{relevant_context}
+
+QUESTION: {user_message}
+
+RESPOND:"""
+
+        # Call Gemini API with simplified prompt
+        model = genai.GenerativeModel('gemini-2.5-flash')
+        response = model.generate_content(
+            prompt,
+            generation_config=genai.GenerationConfig(
+                temperature=0.3,
+                max_output_tokens=1500
+            )
         )
-
-        prompt_template = """
-You are an expert agricultural assistant for the AgriAid+ platform.
-Answer the user's question using the provided context as the primary source.
-If the answer is not in the context, use your general agricultural knowledge.
-Always reply in the same language as the question.
-Keep your responses concise and practical for farmers.
-
-Context:
-{context}
-
-User Question: {question}
-
-Answer:
-"""
-        prompt = ChatPromptTemplate.from_template(prompt_template)
-        chain = prompt | llm
-        response = chain.invoke({"context": context, "question": user_message})
-        return response.content
-
+        
+        return response.text if response.text else "Unable to generate response. Please try again."
+    
     except Exception as e:
         error_str = str(e)
-        print(f"❌ RAG Error Details: {error_str}")
-        traceback.print_exc()
+        print(f"❌ Error: {error_str}")
+        
         if "RESOURCE_EXHAUSTED" in error_str or "429" in error_str:
-            return "⚠️ API quota limit reached. Please wait and try again."
-        return "I'm having trouble processing your request right now. Please try again later."
+            return "⚠️ API quota limit reached. Please try again in 12+ hours."
+        elif "API key" in error_str:
+            return "⚠️ API key configuration error."
+        else:
+            return "Error: Unable to process request."
 
 
-# Only build vector DB when run directly (not on import)
+# For backwards compatibility, keep the original function names
+def create_vector_db():
+    """Compatibility function - extracts PDFs without vector DB"""
+    print("📚 Preparing knowledge base...")
+    text = extract_pdf_texts()
+    return bool(text)
+
+
+
+# Only build vector DB when run directly
 if __name__ == '__main__':
     create_vector_db()

@@ -19,9 +19,15 @@
         }
 
         .org-header h1 {
-            color: #2D4A3E;
-            font-size: 2.5rem;
+            color: #9FE29F;
+            font-size: 3rem;
             margin-bottom: 10px;
+            text-shadow: 0 4px 15px rgba(159, 226, 159, 0.2);
+        }
+
+        .org-header p {
+            color: #c8e6c9;
+            font-size: 1.1rem;
         }
 
         .org-grid {
@@ -31,60 +37,76 @@
         }
 
         .org-card {
-            background: rgba(255, 255, 255, 0.9);
+            background: rgba(26, 26, 26, 0.6);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
             border-radius: 20px;
             padding: 30px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.05);
-            transition: transform 0.3s ease, box-shadow 0.3s ease;
-            border: 1px solid rgba(74, 124, 89, 0.1);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+            border: 1px solid rgba(74, 124, 89, 0.3);
+            display: flex;
+            flex-direction: column;
         }
 
         .org-card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.1);
+            transform: translateY(-8px);
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.4);
+            border-color: #9FE29F;
         }
 
         .org-icon {
-            font-size: 3rem;
+            font-size: 3.5rem;
             margin-bottom: 20px;
             text-align: center;
             display: block;
+            filter: drop-shadow(0 4px 10px rgba(0,0,0,0.3));
         }
 
         .org-name {
-            color: #2D4A3E;
-            font-size: 1.5rem;
+            color: #fff;
+            font-size: 1.6rem;
             font-weight: 700;
-            margin-bottom: 15px;
+            margin-bottom: 20px;
             text-align: center;
+            border-bottom: 1px solid rgba(74, 124, 89, 0.3);
+            padding-bottom: 15px;
         }
 
         .org-detail {
             display: flex;
-            align-items: center;
-            margin-bottom: 12px;
-            color: #555;
-            font-size: 0.95rem;
+            align-items: flex-start;
+            margin-bottom: 14px;
+            color: #e8f5e8;
+            font-size: 1rem;
+            line-height: 1.4;
         }
 
         .org-detail i {
             margin-right: 10px;
-            color: #4a7c59;
+            color: #9FE29F;
             width: 20px;
             text-align: center;
         }
 
         .org-detail span {
             word-break: break-word;
-            /* Handle long addresses */
+            flex: 1;
+        }
+
+        .org-detail strong {
+            color: #9FE29F;
+            font-weight: 600;
+            margin-right: 6px;
         }
 
         .org-loading {
             text-align: center;
-            color: #666;
+            color: #9FE29F;
             font-style: italic;
             grid-column: 1 / -1;
             padding: 40px;
+            font-size: 1.2rem;
         }
     </style>
 </head>

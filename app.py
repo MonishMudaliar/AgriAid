@@ -26,13 +26,15 @@ import traceback
 from nakshatra import get_moon_nakshatra_and_crop
 from market_trend import get_market_trend_summary
 try:
-    from chatbot_engine import get_rag_response, create_vector_db
+    from chatbot_engine import get_rag_response, create_vector_db, initialize_knowledge_base, get_knowledge_base_text
     CHATBOT_AVAILABLE = True
 except ImportError as e:
     print(f"⚠️ Chatbot engine not available: {e}")
     CHATBOT_AVAILABLE = False
     def get_rag_response(msg): return "Chatbot is not available. Missing dependencies."
     def create_vector_db(): return False
+    def initialize_knowledge_base(): return ""
+    def get_knowledge_base_text(): return ""
 from database.mongo import mongo
 from routes.user_routes import user_bp
 from routes.admin_routes import admin_bp
@@ -825,6 +827,11 @@ def initialize():
             create_vector_db()
         except Exception as e:
             print(f"⚠️ Vector store init failed: {e}")
+    # Load knowledge base once at startup
+    try:
+        initialize_knowledge_base()
+    except Exception as e:
+        print(f"⚠️ Knowledge base init failed: {e}")
     initialized = True
 
 # Flask 3.x removed some lifecycle hooks; we'll initialize in __main__ with a guard
@@ -1039,14 +1046,33 @@ def crop_recommendation():
         if xgb_model is not None and lgbm_model is not None:
             predicted_crop, crop_probs = predict_crop_boosting(N, P, K, ph, rainfall, model_choice)
             
-            # Get top 3 recommendations based on probabilities
+            # Get top 5 recommendations based on probabilities with confidence scores
             sorted_crops = sorted(crop_probs.items(), key=lambda x: x[1], reverse=True)
-            top_recommendations = [crop for crop, prob in sorted_crops[:3]]
+            
+            # Build top recommendations with confidence (as decimal 0-1 and percentage)
+            top_recommendations = []
+            for i, (crop, prob) in enumerate(sorted_crops[:5], 1):
+                confidence_percent = round(prob * 100, 2)
+                top_recommendations.append({
+                    "rank": i,
+                    "crop": crop,
+                    "confidence": round(prob, 4),  # Decimal format (0-1)
+                    "confidence_percent": confidence_percent,  # Percentage format (0-100)
+                    "confidence_label": f"{confidence_percent}%"
+                })
+            
+            # Get the highest confidence value
+            max_confidence = max(crop_probs.values()) if crop_probs else 0.8
+            max_confidence_percent = round(max_confidence * 100, 2)
             
             response = {
                 "predicted_crop": predicted_crop,
-                "recommended_crops": top_recommendations,
-                "crop_probabilities": crop_probs,
+                "prediction_confidence": round(max_confidence, 4),  # Decimal format (0-1)
+                "prediction_confidence_percent": max_confidence_percent,  # Percentage (0-100)
+                "confidence_label": f"{max_confidence_percent}%",
+                "top_recommendations": top_recommendations,
+                "recommended_crops": [rec["crop"] for rec in top_recommendations],  # Legacy field
+                "crop_probabilities": crop_probs,  # Full probabilities for reference
                 "model_used": model_choice.upper(),
                 "input_parameters": {
                     "N": N,
@@ -1055,14 +1081,26 @@ def crop_recommendation():
                     "ph": ph,
                     "rainfall": rainfall
                 },
-                "prediction_confidence": max(crop_probs.values()) if crop_probs else 0.8,
-                "model_accuracy": "95.2%" if model_choice.lower() == "xgb" else "94.8%"
+                "model_accuracy": "95.2%" if model_choice.lower() == "xgb" else "94.8%",
+                "status": "success"
             }
         else:
             # Fallback to simple prediction
             predicted_crop = predict_crop_simple(N, P, K, ph, rainfall)
+            fallback_recommendation = {
+                "rank": 1,
+                "crop": predicted_crop,
+                "confidence": 0.90,  # Decimal format
+                "confidence_percent": 90.0,  # Percentage format
+                "confidence_label": "90.0%"
+            }
+            
             response = {
                 "predicted_crop": predicted_crop,
+                "prediction_confidence": 0.90,  # Decimal format (0-1)
+                "prediction_confidence_percent": 90.0,  # Percentage (0-100)
+                "confidence_label": "90.0%",
+                "top_recommendations": [fallback_recommendation],
                 "recommended_crops": [predicted_crop],
                 "crop_probabilities": {predicted_crop: 0.9},
                 "model_used": "Simple Rules",
@@ -1073,15 +1111,15 @@ def crop_recommendation():
                     "ph": ph,
                     "rainfall": rainfall
                 },
-                "prediction_confidence": 0.9,
-                "model_accuracy": "85.0%"
+                "model_accuracy": "85.0%",
+                "status": "success"
             }
         
         return jsonify(response)
         
     except Exception as e:
         print(f"Error in crop recommendation: {e}")
-        return jsonify({"error": "Error processing request"}), 500
+        return jsonify({"error": "Error processing request", "status": "error"}), 500
 
 @app.route('/api/weather-prediction')
 def weather_prediction():
@@ -1146,9 +1184,12 @@ def chatbot():
         
         if not message:
             return jsonify({"response": "Please ask a question."})
+        
+        # Get cached knowledge base text
+        knowledge_text = get_knowledge_base_text()
             
         # Get AI response using RAG
-        ai_response = get_rag_response(message)
+        ai_response = get_rag_response(message, knowledge_text)
         
         return jsonify({"response": ai_response})
         

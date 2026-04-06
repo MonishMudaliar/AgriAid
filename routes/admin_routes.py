@@ -27,12 +27,10 @@ def signup():
 
         success = create_organization(
             data["name"],
-            data["username"],
-            data["email"],
-            password,
             data.get("contact_number"),
+            data["email"],
             data.get("address"),
-            data.get("pincode")
+            password
         )
 
         if not success:
@@ -55,11 +53,7 @@ def login():
         username = data.get("username")
         password = data.get("password")
         
-        # Extra fields for organization login update
-        contact_number = data.get("contact_number")
-        location = data.get("location")
-
-        org = organization_login(username, password, contact_number, location)
+        org = organization_login(username, password)
 
         if org:
             return jsonify({

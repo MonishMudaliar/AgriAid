@@ -16,3 +16,9 @@ pymongo
 bcrypt
 python-dotenv
 openpyxl
+langchain>=0.1.0
+langchain-community>=0.1.0
+langchain-google-genai>=0.1.0
+sentence-transformers>=2.2.0
+faiss-cpu>=1.8.0
+pypdf>=4.0.0

@@ -5,14 +5,14 @@ from datetime import datetime
 # USER AUTH
 # ===============================
 
-def create_user(name, username, password):
+def create_user(username, contact_number, password):
     # Check if username already exists
     if mongo.db.user_signup.find_one({"username": username}):
         return False
         
     mongo.db.user_signup.insert_one({
-        "name": name,
         "username": username,
+        "contact_number": contact_number,
         "password": password,
         "created_at": datetime.utcnow()
     })
@@ -31,25 +31,24 @@ def user_login(username, password):
 # ORGANIZATION / ADMIN AUTH
 # ===============================
 
-def create_organization(name, username, email, password, contact_number=None, address=None, pincode=None):
+def create_organization(org_name, contact_number, email, address, password):
     # Check if username already exists in organizations or users
-    if mongo.db.organizations.find_one({"username": username}) or mongo.db.user_signup.find_one({"username": username}):
+    if mongo.db.organizations.find_one({"username": org_name}) or mongo.db.user_signup.find_one({"username": org_name}):
         return False
         
     mongo.db.organizations.insert_one({
-        "name": name,
-        "username": username,
+        "name": org_name,
+        "username": org_name,
         "email": email,
         "password": password,
         "contact_number": contact_number,
         "address": address,
-        "pincode": pincode,
         "role": "admin", # Explicitly set role
         "created_at": datetime.utcnow()
     })
     return True
 
-def organization_login(username, password, contact_number=None, location=None):
+def organization_login(username, password):
     org = mongo.db.organizations.find_one({
         "username": username
     })
@@ -59,22 +58,13 @@ def organization_login(username, password, contact_number=None, location=None):
 
     # Plain-text password comparison
     if org["password"] == password:
-        update_fields = {}
-        if contact_number:
-            update_fields["contact_number"] = contact_number
-        if location:
-            update_fields["address"] = location # User might provide location during login to update
-            
-        if update_fields:
-            mongo.db.organizations.update_one(
-                {"_id": org["_id"]},
-                {"$set": update_fields}
-            )
-            org.update(update_fields)
-            
         return org
 
     return None
 
 def list_all_organizations():
-    return list(mongo.db.organizations.find({}, {"_id": 0, "password": 0, "email": 0}))
+    orgs = list(mongo.db.organizations.find({}, {"_id": 0, "password": 0}))
+    for org in orgs:
+        if 'created_at' in org:
+            org['created_at'] = org['created_at'].isoformat()
+    return orgs
